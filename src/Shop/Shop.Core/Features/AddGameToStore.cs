@@ -17,7 +17,7 @@ internal sealed record AddGameToStore(
 	CurrentUser CurrentUser,
 	[FromRoute] Guid ProjectId) : IHttpRequest
 {
-	internal record Data(string Title, string Description, string Version, decimal Amount, int AgeRestriction, GameStates State, Guid MainSceneFileId);
+	internal record Data(string Title, string Description, string Version, long Amount, int AgeRestriction, GameStates State, Guid MainSceneFileId);
 };
 
 internal sealed class AddGameToStoreEndpoint : IEndpoint

@@ -13,6 +13,10 @@
     <Project Path="src/Community/Community.Core/Community.Core.csproj" />
     <Project Path="src/Community/Community.Tests/Community.Tests.csproj" />
   </Folder>
+  <Folder Name="/src/Payments/">
+    <Project Path="src/Payments/Payments.Contracts/Payments.Contracts.csproj" />
+    <Project Path="src/Payments/Payments.Stripe/Payments.Stripe.csproj" />
+  </Folder>
   <Folder Name="/src/Projects/">
     <Project Path="src/Projects/Projects.Contracts/Projects.Contracts.csproj" />
     <Project Path="src/Projects/Projects.Core/Projects.Core.csproj" />

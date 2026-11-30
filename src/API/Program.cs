@@ -2,6 +2,7 @@ using API.Documentation;
 using API.Exceptions;
 using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
+using Community.Core;
 using Microsoft.AspNetCore.HttpOverrides;
 using Payments.Stripe;
 using Projects.Core;
