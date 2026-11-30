@@ -17,7 +17,8 @@ var applicationContext = new ApplicationContext([
 	new UsersModule(),
 	new ProjectsModule(),
 	new ShopModule(),
-	new PaymentsStripeModule()
+	new PaymentsStripeModule(),
+	new CommunityModule()
 ]);
 
 if (builder.Environment.IsProduction())
