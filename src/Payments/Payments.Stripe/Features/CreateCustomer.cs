@@ -30,7 +30,7 @@ internal sealed class CreateCustomerHandler(PaymentsStripeDbContext dbContext, I
 		var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.CurrentUser.Id, cancellationToken);
 		if (user == null)
 			return Results.NotFound();
-		var options = new CustomerCreateOptions() { Email = user.Email, Name = user.FullName };
+		var options = new CustomerCreateOptions() { Email = user.Email };
 		var customerService = new CustomerService(stripeClient);
 		var customer = await customerService.CreateAsync(options, cancellationToken: cancellationToken);
 		var stripeCustomer = new StripeCutomer() { UserId = request.CurrentUser.Id, StripeCustomerId = customer.Id, };
