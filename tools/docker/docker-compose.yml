@@ -66,18 +66,6 @@ services:
     networks:
       - cadr.network
 
-  cadr.stripe:
-    image: stripe/stripe-cli:latest
-    container_name: cadr-stripe
-    command: listen --skip-verify --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,charge.refunded --forward-to ${STRIPE_WEBHOOK_FORWARD_URL:-http://host.docker.internal:8080/payments/stripe/webhook}
-    environment:
-      - STRIPE_API_KEY=${Payments__Stripe__SecretApiKey:-}
-      - STRIPE_DEVICE_NAME=cadr-docker
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      - cadr.network
-
   cadr.api:
     container_name: cadr-api
     image: cadr.api
@@ -93,7 +81,11 @@ services:
       - "8080:8080"
     networks:
       - cadr.network
+    # the Service Bus emulator image has no healthcheck - restart until it accepts connections
+    restart: on-failure
     depends_on:
+      cadr.servicebus:
+        condition: service_started
       cadr.postgres:
         condition: service_healthy
       cadr.mailpit:
@@ -102,3 +94,42 @@ services:
         condition: service_healthy
       cadr.stripe:
         condition: service_started
+
+  cadr.message-broker:
+    container_name: cadr-message-broker
+    image: cadr.message-broker
+    build:
+      context: ../..
+      dockerfile: tools/docker/message-broker.Dockerfile
+    environment:
+      DOTNET_ENVIRONMENT: Docker
+    networks:
+      - cadr.network
+    # the Service Bus emulator image has no healthcheck - restart until it accepts connections
+    restart: on-failure
+    depends_on:
+      cadr.postgres:
+        condition: service_healthy
+      cadr.servicebus:
+        condition: service_started
+
+  cadr.functions-worker:
+    container_name: cadr-functions-worker
+    image: cadr.functions-worker
+    build:
+      context: ../..
+      dockerfile: tools/docker/functions-worker.Dockerfile
+    environment:
+      AZURE_FUNCTIONS_ENVIRONMENT: Docker
+      DOTNET_ENVIRONMENT: Docker
+      # timer triggers keep their schedule state and singleton locks in the storage account
+      # host keys (needed by the admin API to trigger a function manually) kept in the container file system
+      AzureWebJobsSecretStorageType: files
+      AzureWebJobsStorage: "AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;DefaultEndpointsProtocol=http;BlobEndpoint=http://cadr.azurite:10000/devstoreaccount1;QueueEndpoint=http://cadr.azurite:10001/devstoreaccount1;TableEndpoint=http://cadr.azurite:10002/devstoreaccount1;"
+    networks:
+      - cadr.network
+    depends_on:
+      cadr.postgres:
+        condition: service_healthy
+      cadr.azurite:
+        condition: service_healthy
