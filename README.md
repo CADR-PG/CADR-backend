@@ -118,6 +118,40 @@ Configuration (`Shared:Messaging`):
 
 ---
 
+## 📡 Real-time notifications (Server-Sent Events)
+
+`GET /community/events` (authorized, `EventSource` with `withCredentials: true`) streams events of the current user.
+The first event is `ready` - reload the state through the REST API after receiving it (events missed while disconnected are not replayed),
+`heartbeat` is sent every 20 s. Every event has an `id` and JSON `data`.
+
+| Event | Recipients | Data |
+|-------|------------|------|
+| `chat.created` | both users of a new direct chat | `ChatReadModel` of the recipient |
+| `chat.joined` | group creator & members, members added (or re-added) later | `ChatReadModel` of the recipient |
+| `chat.message.created` | active chat participants (including the author) | `chatId`, `clientMessageId`, `message` (with `sender`) |
+| `chat.message.updated` | active chat participants | `chatId`, `message` |
+| `chat.message.deleted` | active chat participants | `chatId`, `messageId`, `deletedBy`, `deletedAt` |
+| `chat.message.pinned` | active chat participants | `chatId`, `pin`, `eventMessage` |
+| `chat.message.unpinned` | active chat participants | `chatId`, `messageId`, `unpinnedBy` |
+| `chat.read-state` | active chat participants | `chatId`, `readState` |
+
+How it works with many API instances:
+
+- the API publishes `RealtimeNotification` (recipients + serialized event) after the changes are committed - **best effort**, without the outbox
+  (the sending endpoint is buffered in memory, nothing is stored in the message store),
+- topic `community.realtime-notifications` has **one subscription per API instance** (`api-realtime-{instanceId}`, created on startup,
+  deleted by Azure Service Bus after 5 minutes of inactivity), so every instance receives every notification,
+- the Wolverine handler runs **in the API only** (excluded from the message broker) and writes the event to the `Channel` of every SSE connection
+  of the recipients connected to that instance - notifications for users not connected to the instance are ignored,
+- the listener is not durable, no retries (an error discards the notification), messages expire after 30 s.
+
+The API creates its subscription on startup, so its Azure Service Bus credentials need the **`Manage`** claim and `Shared:Messaging:AutoProvision` has to be enabled.
+
+Configuration (`Community:Realtime`, all optional): `InstanceId` (default: random, max 37 characters), `HeartbeatInterval`,
+`ConnectionBufferCapacity` (a client that does not keep up is disconnected), `MessageTimeToLive`.
+
+---
+
 ## ⏱️ Scheduled jobs (Azure Functions)
 
 **`FunctionsWorker`** is an Azure Functions host (isolated worker, .NET 10) that references the modules.

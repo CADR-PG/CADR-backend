@@ -1,6 +1,7 @@
 using Community.Core;
 using Community.Core.Database;
 using Community.Core.Handlers;
+using Community.Core.Realtime;
 using Community.Core.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,9 @@ internal sealed class CommunityTestHost : IAsyncDisposable
 		services.AddSingleton<TimeProvider>(Clock);
 		services.AddSingleton<ISnowflakeIdProvider>(new SequentialSnowflakeIdProvider(Random.Shared.NextInt64(1, long.MaxValue / 2)));
 		services.AddScoped<FriendshipsService>();
+		services.AddLogging();
+		services.AddSingleton<IRealtimePublisher>(Realtime);
+		services.AddScoped<ChatRealtimeNotifier>();
 		services.AddSingleton(Users);
 		services.AddScoped<IUsersProvider, FakeUsersProvider>();
 		services.RegisterHttpRequestHandlers<CommunityModule>();
@@ -36,6 +40,9 @@ internal sealed class CommunityTestHost : IAsyncDisposable
 	}
 
 	public FakeTimeProvider Clock { get; }
+
+	/// <summary>Real-time notifications published by the requests.</summary>
+	public FakeRealtimePublisher Realtime { get; } = new();
 
 	/// <summary>Users returned by <see cref="IUsersProvider" />.</summary>
 	public FakeUsers Users { get; } = new();

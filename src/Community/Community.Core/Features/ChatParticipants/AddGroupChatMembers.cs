@@ -2,6 +2,7 @@ using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -44,7 +45,8 @@ internal sealed class AddGroupChatMembersEndpoint : IEndpoint
 
 internal sealed class AddGroupChatMembersHandler(
 	CommunityDbContext dbContext,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	ChatRealtimeNotifier realtimeNotifier
 ) : IHttpRequestHandler<AddGroupChatMembers>
 {
 	public const int MaxMembers = 10;
@@ -106,6 +108,8 @@ internal sealed class AddGroupChatMembersHandler(
 		await dbContext.ChatParticipants.AddRangeAsync(newMembers, cancellationToken);
 		await dbContext.SaveChangesAsync(cancellationToken);
 		await transaction.CommitAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyEachWithChat(chatId, RealtimeEvents.ChatJoined, finalMemberIds);
 
 		var allChatMembersQuery = dbContext.ChatParticipants
 			.AsNoTracking()

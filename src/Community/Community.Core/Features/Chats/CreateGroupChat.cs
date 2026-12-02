@@ -3,6 +3,7 @@ using Community.Core.Database.Configurations;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -42,7 +43,8 @@ internal sealed class CreateGroupChatEndpoint : IEndpoint
 internal sealed class CreateGroupChatHandler(
 	CommunityDbContext dbContext,
 	ISnowflakeIdProvider idProvider,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	ChatRealtimeNotifier realtimeNotifier
 ) : IHttpRequestHandler<CreateGroupChat>
 {
 	public const int MaxMembers = 10;
@@ -82,6 +84,8 @@ internal sealed class CreateGroupChatHandler(
 			.Where(x => x.Id == chat.Id)
 			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext))
 			.FirstAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyEachWithChat(chat.Id, RealtimeEvents.ChatJoined, [currentUser.Id, .. finalMemberIds]);
 
 		return Results.Created($"chats/{chat.Id}", chatReadModel);
 	}

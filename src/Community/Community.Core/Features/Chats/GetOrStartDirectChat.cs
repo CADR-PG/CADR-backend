@@ -2,6 +2,7 @@ using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -39,7 +40,8 @@ internal sealed class GetOrStartDirectChatEndpoint : IEndpoint
 internal sealed class GetOrStartDirectChatHandler(
 	CommunityDbContext dbContext,
 	TimeProvider timeProvider,
-	ISnowflakeIdProvider idProvider
+	ISnowflakeIdProvider idProvider,
+	ChatRealtimeNotifier realtimeNotifier
 ) : IHttpRequestHandler<GetOrStartDirectChat>
 {
 	public async Task<IResult> Handle(
@@ -102,6 +104,8 @@ internal sealed class GetOrStartDirectChatHandler(
 			.Where(x => x.Id == chat.Id)
 			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext))
 			.FirstAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyEachWithChat(chat.Id, RealtimeEvents.ChatCreated, [currentChatterId, secondChatterId]);
 
 		return Results.Created($"chats/{chat.Id}", chatReadModel);
 	}

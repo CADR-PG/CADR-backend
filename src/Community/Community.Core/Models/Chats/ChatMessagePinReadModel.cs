@@ -1,4 +1,5 @@
 using Community.Core.Entities.Chats;
+using Community.Core.Models.Profiles;
 using Shared.ValueObjects;
 using System.Linq.Expressions;
 
@@ -21,6 +22,11 @@ internal sealed class ChatMessagePinReadModel
 			EventType = chatMessagePin.Message.EventType,
 			Content = chatMessagePin.Message.DeletedAt == null ? chatMessagePin.Message.Content : null,
 			SenderId = chatMessagePin.Message.SenderId,
+			Sender = new UserProfileSummaryReadModel
+			{
+				UserId = chatMessagePin.Message.SenderId,
+				Name = chatMessagePin.Message.Sender!.Name ?? chatMessagePin.Message.Sender.UserProfile!.Name
+			},
 			SentAt = chatMessagePin.Message.SentAt,
 			EditedAt = chatMessagePin.Message.EditedAt,
 			DeletedAt = chatMessagePin.Message.DeletedAt,

@@ -3,6 +3,7 @@ using Community.Core.Database.Configurations;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -49,7 +50,8 @@ internal sealed class SendChatMessageEndpoint : IEndpoint
 internal sealed class SendChatMessageHandler(
 	CommunityDbContext dbContext,
 	ISnowflakeIdProvider idProvider,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	ChatRealtimeNotifier realtimeNotifier
 ) : IHttpRequestHandler<SendChatMessage>
 {
 	public async Task<IResult> Handle(
@@ -111,6 +113,9 @@ internal sealed class SendChatMessageHandler(
 			.Where(chatMessage => chatMessage.Id == message.Id)
 			.Select(ChatMessageReadModel.MappingExpression)
 			.FirstAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyParticipants(chatId, RealtimeEvents.ChatMessageCreated,
+			new ChatMessageCreatedEvent(chatId, payload.ClientMessageId, readModel));
 
 		return Results.Created($"chats/{chatId}/messages/{message.Id}", readModel);
 	}

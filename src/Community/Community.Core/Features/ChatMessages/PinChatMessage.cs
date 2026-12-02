@@ -1,6 +1,7 @@
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
+using Community.Core.Realtime;
 using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -35,7 +36,8 @@ internal sealed class PinChatMessageEndpoint : IEndpoint
 internal sealed class PinChatMessageHandler(
 	CommunityDbContext dbContext,
 	TimeProvider timeProvider,
-	ISnowflakeIdProvider idProvider
+	ISnowflakeIdProvider idProvider,
+	ChatRealtimeNotifier realtimeNotifier
 ) : IHttpRequestHandler<PinChatMessage>
 {
 	private const int MaxPins = 50;
@@ -91,8 +93,12 @@ internal sealed class PinChatMessageHandler(
 		}
 		catch (DbUpdateException exception) when (exception.IsUniqueViolation())
 		{
+			// pinned concurrently - already notified by the other request
 			dbContext.ChangeTracker.Clear();
+			return Results.NoContent();
 		}
+
+		await realtimeNotifier.NotifyMessagePinned(chatId, messageId, eventMessage.Id);
 
 		return Results.NoContent();
 	}

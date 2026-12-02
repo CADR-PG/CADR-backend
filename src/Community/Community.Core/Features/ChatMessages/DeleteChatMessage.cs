@@ -1,6 +1,7 @@
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
+using Community.Core.Realtime;
 using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -33,7 +34,8 @@ internal sealed class DeleteChatMessageEndpoint : IEndpoint
 
 internal sealed class DeleteChatMessageHandler(
 	CommunityDbContext dbContext,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	ChatRealtimeNotifier realtimeNotifier
 ) : IHttpRequestHandler<DeleteChatMessage>
 {
 	public async Task<IResult> Handle(DeleteChatMessage request, CancellationToken cancellationToken)
@@ -79,6 +81,9 @@ internal sealed class DeleteChatMessageHandler(
 
 		await dbContext.SaveChangesAsync(cancellationToken);
 		await transaction.CommitAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyParticipants(chatId, RealtimeEvents.ChatMessageDeleted,
+			new ChatMessageDeletedEvent(chatId, messageId, currentUser.Id, message.DeletedAt!.Value));
 
 		return Results.NoContent();
 	}

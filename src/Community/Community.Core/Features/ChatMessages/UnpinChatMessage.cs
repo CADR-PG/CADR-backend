@@ -2,6 +2,7 @@ using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -34,7 +35,8 @@ internal sealed class UnpinChatMessageEndpoint : IEndpoint
 }
 
 internal sealed class UnpinChatMessageHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	ChatRealtimeNotifier realtimeNotifier
 ) : IHttpRequestHandler<UnpinChatMessage>
 {
 	public async Task<IResult> Handle(UnpinChatMessage request, CancellationToken cancellationToken)
@@ -56,9 +58,15 @@ internal sealed class UnpinChatMessageHandler(
 		if (participant.Type != ChatType.Direct && participant.Role != ChatParticipantRole.Admin)
 			return new ErrorResult("UnpinChatMessage.Forbidden", "You cannot unpin messages.", 403);
 
-		await dbContext.ChatMessagePins
+		var unpinned = await dbContext.ChatMessagePins
 			.Where(p => p.ChatId == chatId && p.MessageId == messageId)
 			.ExecuteDeleteAsync(cancellationToken);
+
+		if (unpinned > 0)
+		{
+			await realtimeNotifier.NotifyParticipants(chatId, RealtimeEvents.ChatMessageUnpinned,
+				new ChatMessageUnpinnedEvent(chatId, messageId, currentUser.Id));
+		}
 
 		return Results.NoContent();
 	}
