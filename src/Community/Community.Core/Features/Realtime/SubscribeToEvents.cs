@@ -1,3 +1,4 @@
+using Community.Core.Models.Chats;
 using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -18,15 +19,25 @@ internal sealed class SubscribeToEventsEndpoint : IEndpoint
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
 		.MapGet<SubscribeToEvents, SubscribeToEventsHandler>("community/events")
-		.WithDescription($"""
-						  Server-Sent Events stream of the current user (`EventSource` with `withCredentials: true`).
-						  The first event is `{RealtimeEvents.Ready}` - (re)load the state through the REST API after receiving it,
-						  events missed while disconnected are not replayed. `{RealtimeEvents.Heartbeat}` is sent periodically.
-						  Events: `{RealtimeEvents.ChatCreated}`, `{RealtimeEvents.ChatJoined}`, `{RealtimeEvents.ChatMessageCreated}`,
-						  `{RealtimeEvents.ChatMessageUpdated}`, `{RealtimeEvents.ChatMessageDeleted}`, `{RealtimeEvents.ChatMessagePinned}`,
-						  `{RealtimeEvents.ChatMessageUnpinned}`, `{RealtimeEvents.ChatReadState}`.
-						  """)
-		.Produces(StatusCodes.Status200OK, contentType: "text/event-stream")
+		.WithDescription("""
+						 Server-Sent Events stream of the current user (`EventSource` with `withCredentials: true`).
+						 (Re)load the state through the REST API after the `ready` event - events missed while disconnected are not replayed.
+						 """)
+		.ProducesServerSentEvent(RealtimeEvents.Ready, "First event of every connection - (re)load the state through the REST API.")
+		.ProducesServerSentEvent(RealtimeEvents.Heartbeat, "Sent periodically to keep the connection open.")
+		.ProducesServerSentEvent<ChatReadModel>(RealtimeEvents.ChatCreated,
+			"A direct chat was created - sent to both users, each with their own view of the chat.")
+		.ProducesServerSentEvent<ChatReadModel>(RealtimeEvents.ChatJoined,
+			"The user joined a group chat - created it, was added or re-added. Sent to the joined users, each with their own view of the chat.")
+		.ProducesServerSentEvent<ChatMessageCreatedEvent>(RealtimeEvents.ChatMessageCreated,
+			"A message was sent - to all chat participants, including the author (`clientMessageId` identifies the optimistically rendered message).")
+		.ProducesServerSentEvent<ChatMessageUpdatedEvent>(RealtimeEvents.ChatMessageUpdated, "A message was edited - to all chat participants.")
+		.ProducesServerSentEvent<ChatMessageDeletedEvent>(RealtimeEvents.ChatMessageDeleted, "A message was deleted - to all chat participants.")
+		.ProducesServerSentEvent<ChatMessagePinnedEvent>(RealtimeEvents.ChatMessagePinned,
+			"A message was pinned - to all chat participants, with the pin and the chat event message added with it.")
+		.ProducesServerSentEvent<ChatMessageUnpinnedEvent>(RealtimeEvents.ChatMessageUnpinned, "A message was unpinned - to all chat participants.")
+		.ProducesServerSentEvent<ChatReadStateChangedEvent>(RealtimeEvents.ChatReadState,
+			"A participant read the chat up to a message - to all chat participants.")
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
 }
