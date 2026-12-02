@@ -11,13 +11,13 @@ using Shared.ValueObjects;
 namespace Community.Tests.Infrastructure;
 
 [Collection(PostgresCollectionDefinition.Name)]
-public abstract class IntegrationTest(PostgresFixture postgres) : IAsyncLifetime
+public abstract class IntegrationTest(PostgresFixture postgres, AzuriteFixture? azurite = null) : IAsyncLifetime
 {
 	private protected CommunityTestHost Host { get; private set; } = null!;
 
 	public Task InitializeAsync()
 	{
-		Host = new CommunityTestHost(postgres);
+		Host = new CommunityTestHost(postgres, azurite?.BlobServiceClient);
 		return Task.CompletedTask;
 	}
 

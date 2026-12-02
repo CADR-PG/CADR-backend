@@ -1,4 +1,6 @@
+using Azure.Storage.Blobs;
 using Community.Core;
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Handlers;
 using Community.Core.Realtime;
@@ -20,7 +22,8 @@ internal sealed class CommunityTestHost : IAsyncDisposable
 {
 	private readonly ServiceProvider _services;
 
-	public CommunityTestHost(PostgresFixture postgres)
+	/// <param name="blobServiceClient">Required by requests that change avatars.</param>
+	public CommunityTestHost(PostgresFixture postgres, BlobServiceClient? blobServiceClient = null)
 	{
 		Clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero));
 
@@ -34,6 +37,10 @@ internal sealed class CommunityTestHost : IAsyncDisposable
 		services.AddScoped<ChatRealtimeNotifier>();
 		services.AddSingleton(Users);
 		services.AddScoped<IUsersProvider, FakeUsersProvider>();
+		// without Azurite the client only builds avatar URLs (no requests)
+		services.AddSingleton(blobServiceClient ?? new BlobServiceClient("UseDevelopmentStorage=true"));
+		services.AddSingleton<AvatarStorage>();
+		services.AddSingleton<AvatarUrls>();
 		services.RegisterHttpRequestHandlers<CommunityModule>();
 
 		_services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });

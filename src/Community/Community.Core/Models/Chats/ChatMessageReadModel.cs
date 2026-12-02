@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Profiles;
 using Community.Core.ValueObjects;
@@ -29,7 +30,7 @@ internal sealed class ChatMessageReadModel
 		public required string? Content { get; init; }
 	}
 
-	public static Expression<Func<ChatMessage, ChatMessageReadModel>> MappingExpression { get; } = chatMessage => new ChatMessageReadModel
+	public static Expression<Func<ChatMessage, ChatMessageReadModel>> GetMappingExpression(AvatarUrls avatarUrls) => chatMessage => new ChatMessageReadModel
 	{
 		Id = chatMessage.Id,
 		Type = chatMessage.Type,
@@ -39,7 +40,8 @@ internal sealed class ChatMessageReadModel
 		Sender = new UserProfileSummaryReadModel
 		{
 			UserId = chatMessage.SenderId,
-			Name = chatMessage.Sender!.Name ?? chatMessage.Sender.UserProfile!.Name
+			Name = chatMessage.Sender!.Name ?? chatMessage.Sender.UserProfile!.Name,
+			AvatarUrl = AvatarUrls.Get(avatarUrls.Container, chatMessage.SenderId, chatMessage.Sender.UserProfile!.HasAvatar, chatMessage.Sender.UserProfile!.AvatarChangedAt)
 		},
 		SentAt = chatMessage.SentAt,
 		EditedAt = chatMessage.EditedAt,
@@ -53,5 +55,4 @@ internal sealed class ChatMessageReadModel
 		}
 	};
 
-	public static Func<ChatMessage, ChatMessageReadModel> Map { get; } = MappingExpression.Compile();
 }

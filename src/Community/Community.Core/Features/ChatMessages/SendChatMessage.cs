@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Configurations;
 using Community.Core.Database.Extensions;
@@ -51,7 +52,8 @@ internal sealed class SendChatMessageHandler(
 	CommunityDbContext dbContext,
 	ISnowflakeIdProvider idProvider,
 	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier
+	ChatRealtimeNotifier realtimeNotifier,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<SendChatMessage>
 {
 	public async Task<IResult> Handle(
@@ -111,7 +113,7 @@ internal sealed class SendChatMessageHandler(
 		var readModel = await dbContext.ChatMessages
 			.AsNoTracking()
 			.Where(chatMessage => chatMessage.Id == message.Id)
-			.Select(ChatMessageReadModel.MappingExpression)
+			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 			.FirstAsync(cancellationToken);
 
 		await realtimeNotifier.NotifyParticipants(chatId, RealtimeEvents.ChatMessageCreated,
@@ -126,6 +128,6 @@ internal sealed class SendChatMessageHandler(
 			.Where(chatMessage => chatMessage.ChatId == chatId
 								  && chatMessage.SenderId == senderId
 								  && chatMessage.ClientMessageId == clientMessageId)
-			.Select(ChatMessageReadModel.MappingExpression)
+			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 			.FirstOrDefaultAsync(cancellationToken);
 }

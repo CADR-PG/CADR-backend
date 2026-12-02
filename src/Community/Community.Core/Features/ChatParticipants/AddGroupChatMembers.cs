@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
@@ -46,7 +47,8 @@ internal sealed class AddGroupChatMembersEndpoint : IEndpoint
 internal sealed class AddGroupChatMembersHandler(
 	CommunityDbContext dbContext,
 	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier
+	ChatRealtimeNotifier realtimeNotifier,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<AddGroupChatMembers>
 {
 	public const int MaxMembers = 10;
@@ -115,7 +117,7 @@ internal sealed class AddGroupChatMembersHandler(
 			.AsNoTracking()
 			.Active(chatId)
 			.OrderBy(participant => participant.JoinedAt)
-			.Select(ChatParticipantReadModel.MappingExpression);
+			.Select(ChatParticipantReadModel.GetMappingExpression(avatarUrls));
 
 		var response = await Listed.Create(allChatMembersQuery, cancellationToken);
 		return Results.Ok(response);

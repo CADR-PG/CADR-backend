@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Configurations;
 using Community.Core.Database.Extensions;
@@ -26,7 +27,15 @@ internal sealed class MyUserProfileReadModel
 
 	public required string Name { get; init; }
 	public required string? Note { get; init; }
+
+	/// <summary>Public URL of the avatar image (512 × 512 WebP), <c>null</c> when the user has no avatar.</summary>
+	public required Uri? AvatarUrl { get; init; }
+
+	/// <summary>Daily limit of name and note changes.</summary>
 	public required EditLimitReadModel EditLimit { get; init; }
+
+	/// <summary>Daily limit of avatar uploads (removing the avatar is not limited).</summary>
+	public required EditLimitReadModel AvatarChangeLimit { get; init; }
 
 	internal sealed class EditLimitReadModel
 	{
@@ -34,21 +43,25 @@ internal sealed class MyUserProfileReadModel
 		public required int RemainingEdits { get; init; }
 
 		public required DateTimeOffset ResetsAt { get; init; }
+
+		public static EditLimitReadModel Create(int maxEditsPerDay, int editsToday, DateTimeOffset now) => new()
+		{
+			MaxEditsPerDay = maxEditsPerDay,
+			RemainingEdits = Math.Max(maxEditsPerDay - editsToday, 0),
+			ResetsAt = UserProfile.GetDayStart(now).AddDays(1)
+		};
 	}
 
-	public static MyUserProfileReadModel Map(UserProfile profile, int editsToday, DateTimeOffset now) => new()
+	public static MyUserProfileReadModel Map(UserProfile profile, Uri? avatarUrl, int editsToday, DateTimeOffset now) => new()
 	{
 		UserId = profile.UserId,
 		FirstName = profile.FirstName,
 		LastName = profile.LastName,
 		Name = profile.Name,
 		Note = profile.Note,
-		EditLimit = new EditLimitReadModel
-		{
-			MaxEditsPerDay = UserProfile.MaxEditsPerDay,
-			RemainingEdits = Math.Max(UserProfile.MaxEditsPerDay - editsToday, 0),
-			ResetsAt = UserProfile.GetDayStart(now).AddDays(1)
-		}
+		AvatarUrl = avatarUrl,
+		EditLimit = EditLimitReadModel.Create(UserProfile.MaxEditsPerDay, editsToday, now),
+		AvatarChangeLimit = EditLimitReadModel.Create(UserProfile.MaxAvatarChangesPerDay, profile.GetAvatarChangesToday(now), now)
 	};
 }
 
@@ -101,7 +114,8 @@ internal sealed class UpdateMyUserProfileEndpoint : IEndpoint
 
 internal sealed class GetMyUserProfileHandler(
 	CommunityDbContext dbContext,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetMyUserProfile>
 {
 	public async Task<IResult> Handle(GetMyUserProfile request, CancellationToken cancellationToken)
@@ -118,13 +132,14 @@ internal sealed class GetMyUserProfileHandler(
 		var now = timeProvider.GetUtcNow();
 		var editsToday = await dbContext.CountEditsToday(currentUserId, now, cancellationToken);
 
-		return Results.Ok(MyUserProfileReadModel.Map(profile, editsToday, now));
+		return Results.Ok(MyUserProfileReadModel.Map(profile, avatarUrls.Get(profile), editsToday, now));
 	}
 }
 
 internal sealed class UpdateMyUserProfileHandler(
 	CommunityDbContext dbContext,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<UpdateMyUserProfile>
 {
 	public async Task<IResult> Handle(UpdateMyUserProfile request, CancellationToken cancellationToken)
@@ -153,14 +168,8 @@ internal sealed class UpdateMyUserProfileHandler(
 		var isChanged = profile.Name != name || profile.Note != note;
 
 		if (isChanged && editsToday >= UserProfile.MaxEditsPerDay)
-		{
-			var resetsAt = UserProfile.GetDayStart(now).AddDays(1);
-			return new ErrorResult("UserProfile.EditLimitReached",
-				$"Profile can be edited at most {UserProfile.MaxEditsPerDay} times a day.", 429)
-			{
-				Details = [new ErrorResultDetail("resetsAt", [resetsAt.ToString("O", CultureInfo.InvariantCulture)])]
-			};
-		}
+			return UserProfileErrors.LimitReached("UserProfile.EditLimitReached",
+				$"Profile can be edited at most {UserProfile.MaxEditsPerDay} times a day.", now);
 
 		if (profile.Edit(name, note, timeProvider) is not null)
 		{
@@ -170,7 +179,7 @@ internal sealed class UpdateMyUserProfileHandler(
 
 		await transaction.CommitAsync(cancellationToken);
 
-		return Results.Ok(MyUserProfileReadModel.Map(profile, editsToday, now));
+		return Results.Ok(MyUserProfileReadModel.Map(profile, avatarUrls.Get(profile), editsToday, now));
 	}
 }
 
@@ -178,4 +187,10 @@ internal static class UserProfileErrors
 {
 	public static ErrorResult NotFound()
 		=> new("UserProfile.NotFound", "User profile does not exist.", 404);
+
+	public static ErrorResult LimitReached(string type, string message, DateTimeOffset now)
+		=> new(type, message, 429)
+		{
+			Details = [new ErrorResultDetail("resetsAt", [UserProfile.GetDayStart(now).AddDays(1).ToString("O", CultureInfo.InvariantCulture)])]
+		};
 }

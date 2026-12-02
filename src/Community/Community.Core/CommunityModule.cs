@@ -1,3 +1,5 @@
+using Azure.Storage.Blobs;
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Realtime;
 using Community.Core.Services;
@@ -7,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -49,6 +52,7 @@ public class CommunityModule : IModule
 		services.AddTimeProvider();
 		services.AddSnowflakeIdProvider(configuration);
 		services.AddScoped<FriendshipsService>();
+		AddAvatars(builder);
 		AddRealtime(builder);
 
 		services.RegisterHttpRequestHandlers<CommunityModule>();
@@ -78,6 +82,18 @@ public class CommunityModule : IModule
 		// DbContextOptions are registered by an opaque factory, so generated handler code has to resolve the DbContext
 		// from the scoped container. Wolverine allows it automatically only for DbContexts registered before UseWolverine().
 		options.CodeGeneration.AlwaysUseServiceLocationFor<CommunityDbContext>();
+	}
+
+	/// <summary>Avatars are stored in Azure Blob Storage (<c>Azure:StorageAccountConnectionString</c>) - API only.</summary>
+	private static void AddAvatars(IHostApplicationBuilder builder)
+	{
+		var services = builder.Services;
+
+		services.AddAzureClients(clients => clients
+			.AddBlobServiceClient(builder.Configuration.GetSection("Azure")["StorageAccountConnectionString"])
+			.WithVersion(BlobClientOptions.ServiceVersion.V2025_07_05));
+		services.AddSingleton<AvatarStorage>();
+		services.AddSingleton<AvatarUrls>();
 	}
 
 	/// <summary>Server-Sent Events (<c>GET /community/events</c>) - API only.</summary>
@@ -155,6 +171,8 @@ public class CommunityModule : IModule
 
 	public async ValueTask RunInDevelopmentMode(IServiceProvider services)
 	{
+		await services.GetRequiredService<AvatarStorage>().CreateContainerIfNotExists(CancellationToken.None);
+
 		var dbContext = services.GetRequiredService<CommunityDbContext>();
 
 		if (!dbContext.Database.GetMigrations().Any()) return;

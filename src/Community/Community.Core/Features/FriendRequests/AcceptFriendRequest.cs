@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Models.Friendships;
@@ -30,7 +31,8 @@ internal sealed class AcceptFriendRequestEndpoint : IEndpoint
 
 internal sealed class AcceptFriendRequestHandler(
 	CommunityDbContext dbContext,
-	FriendshipsService friendshipsService
+	FriendshipsService friendshipsService,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<AcceptFriendRequest>
 {
 	public async Task<IResult> Handle(
@@ -51,6 +53,6 @@ internal sealed class AcceptFriendRequestHandler(
 
 		var friendship = await friendshipsService.StartFriendship(friendRequest, cancellationToken);
 
-		return Results.Ok(FriendReadModel.Map(friendRequest.SenderProfile!, friendship.StartedAt));
+		return Results.Ok(FriendReadModel.Map(friendRequest.SenderProfile!, friendship.StartedAt, avatarUrls));
 	}
 }

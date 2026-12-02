@@ -30,4 +30,30 @@ public sealed class UserProfileTests
 		Assert.Equal("alice", profile.Name);
 		Assert.False(profile.IsNameCustomized);
 	}
+
+	[Fact]
+	public void AvatarChangesAreCountedPerUtcDayOfTheLastChange()
+	{
+		var profile = UserProfile.Create(new UserId(Guid.NewGuid()), "alice@example.com");
+		var morning = new DateTimeOffset(2026, 3, 10, 8, 0, 0, TimeSpan.Zero);
+
+		Assert.False(profile.HasAvatar);
+		Assert.Equal(0, profile.GetAvatarChangesToday(morning));
+
+		profile.ChangeAvatar(morning);
+		profile.ChangeAvatar(morning.AddHours(15));
+
+		Assert.True(profile.HasAvatar);
+		Assert.Equal(morning.AddHours(15), profile.AvatarChangedAt);
+		Assert.Equal(2, profile.GetAvatarChangesToday(morning.AddHours(15)));
+
+		profile.RemoveAvatar();
+		Assert.False(profile.HasAvatar);
+		Assert.Equal(2, profile.GetAvatarChangesToday(morning.AddHours(15)));
+
+		var nextDay = morning.AddHours(16);
+		Assert.Equal(0, profile.GetAvatarChangesToday(nextDay));
+		profile.ChangeAvatar(nextDay);
+		Assert.Equal(1, profile.GetAvatarChangesToday(nextDay));
+	}
 }

@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Models.Chats;
@@ -35,7 +36,8 @@ internal sealed class GetPinnedMessagesEndpoint : IEndpoint
 }
 
 internal sealed class GetPinnedMessagesHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetPinnedMessages>
 {
 	private const int DefaultPageSize = 50;
@@ -100,7 +102,7 @@ internal sealed class GetPinnedMessagesHandler(
 				.ThenByDescending(pin => pin.MessageId);
 		}
 
-		var finalQuery = baseDbQuery.Select(ChatMessagePinReadModel.MappingExpression);
+		var finalQuery = baseDbQuery.Select(ChatMessagePinReadModel.GetMappingExpression(avatarUrls));
 
 		var response = await CursorPaginated.Create(finalQuery, pageSize, reverse: isAscending, cancellationToken);
 		return Results.Ok(response);

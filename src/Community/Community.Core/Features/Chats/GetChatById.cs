@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Models.Chats;
@@ -29,7 +30,8 @@ internal sealed class GetChatByIdEndpoint : IEndpoint
 }
 
 internal sealed class GetChatByIdHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetChatById>
 {
 	public async Task<IResult> Handle(GetChatById request, CancellationToken cancellationToken)
@@ -40,7 +42,7 @@ internal sealed class GetChatByIdHandler(
 			.AsNoTracking()
 			.Where(chat => chat.Id == chatId)
 			.AccessibleBy(currentUser.Id)
-			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext));
+			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls));
 
 		var readModel = await dbQuery.FirstOrDefaultAsync(cancellationToken);
 		return readModel is null

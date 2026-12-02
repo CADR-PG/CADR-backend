@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Entities.UserProfiles;
 using System.Linq.Expressions;
 
@@ -8,8 +9,21 @@ internal sealed class UserProfileSummaryReadModel
 	public required Guid UserId { get; set; }
 	public required string Name { get; set; }
 
-	public static readonly Expression<Func<UserProfile, UserProfileSummaryReadModel>> MappingExpression = userProfile =>
-		new UserProfileSummaryReadModel { UserId = userProfile.UserId, Name = userProfile.Name, };
+	/// <summary>Public URL of the avatar image (512 × 512 WebP), <c>null</c> when the user has no avatar.</summary>
+	public required Uri? AvatarUrl { get; set; }
 
-	public static Func<UserProfile, UserProfileSummaryReadModel> Map { get; } = MappingExpression.Compile();
+	public static Expression<Func<UserProfile, UserProfileSummaryReadModel>> GetMappingExpression(AvatarUrls avatarUrls) => userProfile =>
+		new UserProfileSummaryReadModel
+		{
+			UserId = userProfile.UserId,
+			Name = userProfile.Name,
+			AvatarUrl = AvatarUrls.Get(avatarUrls.Container, userProfile.UserId, userProfile.HasAvatar, userProfile.AvatarChangedAt)
+		};
+
+	public static UserProfileSummaryReadModel Map(UserProfile profile, AvatarUrls avatarUrls) => new()
+	{
+		UserId = profile.UserId,
+		Name = profile.Name,
+		AvatarUrl = avatarUrls.Get(profile)
+	};
 }

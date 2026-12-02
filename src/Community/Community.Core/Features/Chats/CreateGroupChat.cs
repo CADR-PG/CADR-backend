@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Configurations;
 using Community.Core.Database.Extensions;
@@ -44,7 +45,8 @@ internal sealed class CreateGroupChatHandler(
 	CommunityDbContext dbContext,
 	ISnowflakeIdProvider idProvider,
 	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier
+	ChatRealtimeNotifier realtimeNotifier,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<CreateGroupChat>
 {
 	public const int MaxMembers = 10;
@@ -82,7 +84,7 @@ internal sealed class CreateGroupChatHandler(
 		var chatReadModel = await dbContext.Chats
 			.AsNoTracking()
 			.Where(x => x.Id == chat.Id)
-			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext))
+			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls))
 			.FirstAsync(cancellationToken);
 
 		await realtimeNotifier.NotifyEachWithChat(chat.Id, RealtimeEvents.ChatJoined, [currentUser.Id, .. finalMemberIds]);

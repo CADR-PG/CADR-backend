@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Profiles;
 using Shared.ValueObjects;
@@ -11,7 +12,7 @@ internal sealed class ChatMessagePinReadModel
 	public required DateTimeOffset PinnedAt { get; set; }
 	public required ChatMessageReadModel Message { get; set; }
 
-	public static Expression<Func<ChatMessagePin, ChatMessagePinReadModel>> MappingExpression { get; } = chatMessagePin => new ChatMessagePinReadModel
+	public static Expression<Func<ChatMessagePin, ChatMessagePinReadModel>> GetMappingExpression(AvatarUrls avatarUrls) => chatMessagePin => new ChatMessagePinReadModel
 	{
 		PinnedBy = chatMessagePin.PinnedById,
 		PinnedAt = chatMessagePin.PinnedAt,
@@ -25,7 +26,8 @@ internal sealed class ChatMessagePinReadModel
 			Sender = new UserProfileSummaryReadModel
 			{
 				UserId = chatMessagePin.Message.SenderId,
-				Name = chatMessagePin.Message.Sender!.Name ?? chatMessagePin.Message.Sender.UserProfile!.Name
+				Name = chatMessagePin.Message.Sender!.Name ?? chatMessagePin.Message.Sender.UserProfile!.Name,
+				AvatarUrl = AvatarUrls.Get(avatarUrls.Container, chatMessagePin.Message.SenderId, chatMessagePin.Message.Sender.UserProfile!.HasAvatar, chatMessagePin.Message.Sender.UserProfile!.AvatarChangedAt)
 			},
 			SentAt = chatMessagePin.Message.SentAt,
 			EditedAt = chatMessagePin.Message.EditedAt,
@@ -40,5 +42,4 @@ internal sealed class ChatMessagePinReadModel
 		}
 	};
 
-	public static Func<ChatMessagePin, ChatMessagePinReadModel> Map { get; } = MappingExpression.Compile();
 }

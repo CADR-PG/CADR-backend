@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Models.Chats;
@@ -19,7 +20,8 @@ namespace Community.Core.Realtime;
 internal sealed class ChatRealtimeNotifier(
 	CommunityDbContext dbContext,
 	IRealtimePublisher publisher,
-	ILogger<ChatRealtimeNotifier> logger
+	ILogger<ChatRealtimeNotifier> logger,
+	AvatarUrls avatarUrls
 )
 {
 	/// <summary>Notifies all active participants of the chat (including the author - for their other tabs and devices).</summary>
@@ -32,13 +34,13 @@ internal sealed class ChatRealtimeNotifier(
 			var pin = await dbContext.ChatMessagePins
 				.AsNoTracking()
 				.Where(chatMessagePin => chatMessagePin.ChatId == chatId && chatMessagePin.MessageId == messageId)
-				.Select(ChatMessagePinReadModel.MappingExpression)
+				.Select(ChatMessagePinReadModel.GetMappingExpression(avatarUrls))
 				.FirstOrDefaultAsync();
 
 			var eventMessage = await dbContext.ChatMessages
 				.AsNoTracking()
 				.Where(chatMessage => chatMessage.Id == eventMessageId)
-				.Select(ChatMessageReadModel.MappingExpression)
+				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 				.FirstOrDefaultAsync();
 
 			// unpinned or deleted in the meantime
@@ -58,7 +60,7 @@ internal sealed class ChatRealtimeNotifier(
 				var chat = await dbContext.Chats
 					.AsNoTracking()
 					.Where(chat => chat.Id == chatId)
-					.Select(ChatReadModel.GetMappingExpression(userId, dbContext))
+					.Select(ChatReadModel.GetMappingExpression(userId, dbContext, avatarUrls))
 					.FirstOrDefaultAsync();
 
 				if (chat is not null)

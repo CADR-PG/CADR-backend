@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Models.Chats;
@@ -30,7 +31,8 @@ internal sealed class GetPaginatedChatsEndpoint() : IEndpoint
 }
 
 internal sealed class GetPaginatedChatsHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetPaginatedChats>
 {
 	public async Task<IResult> Handle(GetPaginatedChats request, CancellationToken cancellationToken)
@@ -55,7 +57,7 @@ internal sealed class GetPaginatedChatsHandler(
 		var finalDbQuery = baseDbQuery
 			.OrderByDescending(chat => chat.Messages.Max(message => (DateTimeOffset?)message.SentAt) ?? chat.CreatedAt)
 			.ThenByDescending(chat => chat.Id)
-			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext));
+			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls));
 
 		var readModels = await OffsetPaginated.Create(finalDbQuery, pageNumber, pageSize, cancellationToken);
 		return Results.Ok(readModels);

@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.UserBlocks;
@@ -39,7 +40,8 @@ internal sealed class BlockUserEndpoint : IEndpoint
 internal sealed class BlockUserHandler(
 	CommunityDbContext dbContext,
 	FriendshipsService friendshipsService,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<BlockUser>
 {
 	public async Task<IResult> Handle(
@@ -59,7 +61,7 @@ internal sealed class BlockUserHandler(
 		var existingReadModel = await dbContext.UserBlocks
 			.AsNoTracking()
 			.Where(userBlock => userBlock.BlockerId == currentUser.Id && userBlock.BlockedId == blockedUserId)
-			.Select(BlockedUserReadModel.MappingExpression)
+			.Select(BlockedUserReadModel.GetMappingExpression(avatarUrls))
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (existingReadModel is not null)
@@ -92,7 +94,7 @@ internal sealed class BlockUserHandler(
 		var readModel = await dbContext.UserBlocks
 			.AsNoTracking()
 			.Where(x => x.BlockerId == currentUser.Id && x.BlockedId == blockedUserId)
-			.Select(BlockedUserReadModel.MappingExpression)
+			.Select(BlockedUserReadModel.GetMappingExpression(avatarUrls))
 			.FirstAsync(cancellationToken);
 
 		return Results.Ok(readModel);
