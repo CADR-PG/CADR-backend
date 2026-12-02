@@ -8,6 +8,7 @@ using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Payments.Contracts.Events;
 using Shared.Endpoints;
 using Shared.Modules;
 using Shared.Settings;
@@ -16,6 +17,9 @@ using Shop.Core.Entities.Catalog;
 using Shop.Core.Features;
 using Shop.Core.Services;
 using System.Runtime.CompilerServices;
+using Users.Contracts.Events;
+using Wolverine;
+using Wolverine.AzureServiceBus;
 
 namespace Shop.Core;
 
@@ -28,9 +32,7 @@ public class ShopModule : IModule
 		var services = builder.Services;
 		var configuration = builder.Configuration;
 
-		var postgreSqlSettings = configuration.GetSettings<PostgreSqlSettings>();
-		services.AddDbContext<ShopDbContext>(options => options.UseNpgsql(postgreSqlSettings.ConnectionString,
-			x => x.MigrationsHistoryTable("__EFMigrationsHistory", Name)));
+		AddDatabase(builder);
 		services.AddScoped<AddGameToStoreHandler>();
 		services.AddScoped<CreateSnapshotHandler>();
 		services.AddScoped<PublishVersionHandler>();
@@ -51,6 +53,43 @@ public class ShopModule : IModule
 			builder.AddBlobServiceClient(connectionString)
 				.WithVersion(BlobClientOptions.ServiceVersion.V2025_07_05);
 		});
+	}
+
+	public void RegisterMessageBroker(IHostApplicationBuilder builder)
+	{
+		var services = builder.Services;
+
+		AddDatabase(builder);
+		services.AddScoped<LibraryService>();
+		services.AddScoped<ShopUserService>();
+
+		services.ConfigureWolverine(options =>
+		{
+			ConfigureMessageHandlers(options);
+
+			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant()).FromTopic(PaymentSucceeded.TopicName);
+			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant()).FromTopic(PaymentFailed.TopicName);
+
+			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant())
+				.FromTopic(UserRegistered.TopicName)
+				.AddStickyHandler(typeof(Handlers.UserRegisteredHandler));
+		});
+	}
+
+	public void RegisterFunctions(IHostApplicationBuilder builder) => AddDatabase(builder);
+
+	internal static void ConfigureMessageHandlers(WolverineOptions options)
+	{
+		options.Discovery.IncludeAssembly(typeof(ShopModule).Assembly);
+
+		options.CodeGeneration.AlwaysUseServiceLocationFor<ShopDbContext>();
+	}
+
+	private static void AddDatabase(IHostApplicationBuilder builder)
+	{
+		var postgreSqlSettings = builder.Configuration.GetSettings<PostgreSqlSettings>();
+		builder.Services.AddDbContext<ShopDbContext>(options => options.UseNpgsql(postgreSqlSettings.ConnectionString,
+			x => x.MigrationsHistoryTable("__EFMigrationsHistory", Name)));
 	}
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)

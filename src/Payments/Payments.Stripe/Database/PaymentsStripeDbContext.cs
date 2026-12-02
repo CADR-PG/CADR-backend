@@ -6,7 +6,7 @@ using Users.Contracts.Database.References;
 
 namespace Payments.Stripe.Database;
 
-internal sealed class PaymentsStripeDbContext(DbContextOptions<PaymentsStripeDbContext> dbContextOptions) : DbContext(dbContextOptions)
+public sealed class PaymentsStripeDbContext(DbContextOptions<PaymentsStripeDbContext> dbContextOptions) : DbContext(dbContextOptions)
 {
 	public DbSet<UserReference> Users { get; init; } = null!;
 	public DbSet<StripeCutomer> StripeCustomers { get; init; } = null!;

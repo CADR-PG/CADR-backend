@@ -1,14 +1,10 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
-using Payments.Stripe.Database;
-using Payments.Stripe.Entities;
+using Payments.Stripe.Services;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
-using Stripe;
 
 namespace Payments.Stripe.Features;
 
@@ -23,19 +19,14 @@ internal sealed class CreateCustomerEndpoint : IEndpoint
 		.ProducesError(404, "`NotFoundError`");
 }
 
-internal sealed class CreateCustomerHandler(PaymentsStripeDbContext dbContext, IStripeClient stripeClient) : IHttpRequestHandler<CreateCustomer>
+internal sealed class CreateCustomerHandler(StripeCustomersService customersService) : IHttpRequestHandler<CreateCustomer>
 {
 	public async Task<IResult> Handle(CreateCustomer request, CancellationToken cancellationToken)
 	{
-		var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.CurrentUser.Id, cancellationToken);
-		if (user == null)
+		var stripeCustomerId = await customersService.GetOrCreate(request.CurrentUser.Id, cancellationToken);
+		if (stripeCustomerId is null)
 			return Results.NotFound();
-		var options = new CustomerCreateOptions() { Email = user.Email };
-		var customerService = new CustomerService(stripeClient);
-		var customer = await customerService.CreateAsync(options, cancellationToken: cancellationToken);
-		var stripeCustomer = new StripeCutomer() { UserId = request.CurrentUser.Id, StripeCustomerId = customer.Id, };
-		await dbContext.StripeCustomers.AddAsync(stripeCustomer, cancellationToken);
-		await dbContext.SaveChangesAsync(cancellationToken);
-		return Results.Ok(customer);
+
+		return Results.Ok(new { StripeCustomerId = stripeCustomerId });
 	}
 }

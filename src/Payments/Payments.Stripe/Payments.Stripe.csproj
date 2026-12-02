@@ -7,6 +7,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\..\Shared\Shared.csproj" />
+      <ProjectReference Include="..\Payments.Contracts\Payments.Contracts.csproj" />
       <ProjectReference Include="..\..\Users\Users.Contracts\Users.Contracts.csproj" />
     </ItemGroup>
 
