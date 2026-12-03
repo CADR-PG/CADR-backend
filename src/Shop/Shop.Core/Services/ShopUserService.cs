@@ -6,7 +6,7 @@ using Shop.Core.Entities.Users;
 
 namespace Shop.Core.Services;
 
-internal sealed class ShopUserService(ShopDbContext dbContext)
+public sealed class ShopUserService(ShopDbContext dbContext)
 {
 	public async Task<ShopUser> GetOrCreateShopUser(UserId userId, CancellationToken cancellationToken)
 	{

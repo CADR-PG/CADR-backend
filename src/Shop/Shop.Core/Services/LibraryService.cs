@@ -4,7 +4,7 @@ using Shop.Core.Entities.Library;
 
 namespace Shop.Core.Services;
 
-internal sealed class LibraryService(ShopDbContext dbContext, ShopUserService shopUserService)
+public sealed class LibraryService(ShopDbContext dbContext, ShopUserService shopUserService)
 {
 	public async Task GrantAccessToGame(UserId userId, Guid gameId, Guid orderId, CancellationToken cancellationToken)
 	{

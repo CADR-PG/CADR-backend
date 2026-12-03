@@ -4,6 +4,7 @@ using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Community.Core;
 using Microsoft.AspNetCore.HttpOverrides;
+using Payments.Stripe;
 using Projects.Core;
 using Shared;
 using Shared.Messaging;
@@ -18,6 +19,7 @@ var applicationContext = new ApplicationContext([
 	new UsersModule(),
 	new ProjectsModule(),
 	new ShopModule(),
+	new PaymentsStripeModule(),
 	new CommunityModule()
 ]);
 

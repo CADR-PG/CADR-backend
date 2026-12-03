@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.OpenApi;
 using Scalar.AspNetCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
@@ -11,6 +12,14 @@ internal static class Extensions
 		services.AddEndpointsApiExplorer();
 		services.AddOpenApi(options =>
 		{
+			options.CreateSchemaReferenceId = typeInfo =>
+			{
+				var type = typeInfo.Type;
+				if (type.IsNested && type.DeclaringType!.IsAssignableTo(typeof(IHttpRequest)))
+					return $"{type.DeclaringType.Name}.{type.Name}";
+
+				return OpenApiOptions.CreateDefaultSchemaReferenceId(typeInfo);
+			};
 			options.AddSchemaTransformer<RequestBodySchemaTransformer>();
 			options.AddOperationTransformer<ResponseBodyOperationTransformer>();
 			options.AddOperationTransformer<ServerSentEventsOperationTransformer>();

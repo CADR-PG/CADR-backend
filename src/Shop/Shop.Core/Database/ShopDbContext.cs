@@ -11,7 +11,7 @@ using Users.Contracts.Database.References;
 
 namespace Shop.Core.Database;
 
-internal sealed class ShopDbContext(DbContextOptions<ShopDbContext> dbContextOptions) : DbContext(dbContextOptions)
+public sealed class ShopDbContext(DbContextOptions<ShopDbContext> dbContextOptions) : DbContext(dbContextOptions)
 {
 	public DbSet<Game> Games { get; init; } = null!;
 	public DbSet<Genre> Genres { get; init; } = null!;

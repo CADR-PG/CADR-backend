@@ -1,4 +1,5 @@
 using Shop.Core.Entities.Catalog;
+using Shop.Core.Entities.Funds;
 using System.Linq.Expressions;
 
 namespace Shop.Core.ReadModels;
@@ -19,7 +20,7 @@ internal sealed class GameReadModel
 		Id = game.Id,
 		Title = game.Title,
 		Description = game.Description,
-		Amount = game.Price.Amount,
+		Amount = game.Price.Amount / Price.MinorUnitsPerUnit,
 		Currency = game.Price.Currency,
 		AgeRestriction = game.AgeRestriction,
 		State = game.State,

@@ -1,4 +1,5 @@
 using Shop.Core.Entities.Catalog;
+using Shop.Core.Entities.Funds;
 
 namespace Shop.Core.ReadModels;
 
@@ -14,7 +15,7 @@ internal sealed class GameShopCardReadModel
 	{
 		GameId = game.Id,
 		Title = game.Title,
-		Amount = game.Price.Amount,
+		Amount = game.Price.Amount / Price.MinorUnitsPerUnit,
 		Currency = game.Price.Currency,
 		PlaysCount = playsCount
 	};
