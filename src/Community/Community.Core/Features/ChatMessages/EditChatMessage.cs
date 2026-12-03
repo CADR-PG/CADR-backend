@@ -1,8 +1,10 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Configurations;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -42,7 +44,9 @@ internal sealed class EditChatMessageEndpoint : IEndpoint
 
 internal sealed class EditChatMessageHandler(
 	CommunityDbContext dbContext,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	ChatRealtimeNotifier realtimeNotifier,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<EditChatMessage>
 {
 	public async Task<IResult> Handle(
@@ -84,8 +88,10 @@ internal sealed class EditChatMessageHandler(
 		var readModel = await dbContext.ChatMessages
 			.AsNoTracking()
 			.Where(chatMessage => chatMessage.Id == message.Id)
-			.Select(ChatMessageReadModel.MappingExpression)
+			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 			.FirstAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyParticipants(chatId, RealtimeEvents.ChatMessageUpdated, new ChatMessageUpdatedEvent(chatId, readModel));
 
 		return Results.Ok(readModel);
 	}

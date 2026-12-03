@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Friendships;
@@ -33,7 +34,8 @@ internal sealed class GetOutgoingFriendRequestsEndpoint : IEndpoint
 }
 
 internal sealed class GetOutgoingFriendRequestsHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetOutgoingFriendRequests>
 {
 	public async Task<IResult> Handle(GetOutgoingFriendRequests request, CancellationToken cancellationToken)
@@ -57,7 +59,7 @@ internal sealed class GetOutgoingFriendRequestsHandler(
 
 		var finalDbQuery = baseDbQuery
 			.OrderByDescending(friendRequest => friendRequest.SentAt)
-			.Select(OutgoingFriendRequestReadModel.MappingExpression);
+			.Select(OutgoingFriendRequestReadModel.GetMappingExpression(avatarUrls));
 
 		var readModels = await OffsetPaginated.Create(finalDbQuery, pageNumber, pageSize, cancellationToken);
 		return Results.Ok(readModels);

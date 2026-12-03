@@ -238,9 +238,18 @@ namespace Community.Core.Database.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("AvatarChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("AvatarChangesCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("FirstName")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("HasAvatar")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsNameCustomized")
                         .HasColumnType("boolean");

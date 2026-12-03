@@ -1,7 +1,9 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -39,7 +41,9 @@ internal sealed class GetOrStartDirectChatEndpoint : IEndpoint
 internal sealed class GetOrStartDirectChatHandler(
 	CommunityDbContext dbContext,
 	TimeProvider timeProvider,
-	ISnowflakeIdProvider idProvider
+	ISnowflakeIdProvider idProvider,
+	ChatRealtimeNotifier realtimeNotifier,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetOrStartDirectChat>
 {
 	public async Task<IResult> Handle(
@@ -61,7 +65,7 @@ internal sealed class GetOrStartDirectChatHandler(
 			.Where(chat => chat.Type == ChatType.Direct
 						   && chat.DirectChatLowerUserId == lowerUserId
 						   && chat.DirectChatHigherUserId == higherUserId)
-			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext))
+			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls))
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (chatReadModel is not null) return Results.Ok(chatReadModel);
@@ -91,7 +95,7 @@ internal sealed class GetOrStartDirectChatHandler(
 				.Where(x => x.Type == ChatType.Direct
 							&& x.DirectChatLowerUserId == lowerUserId
 							&& x.DirectChatHigherUserId == higherUserId)
-				.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext))
+				.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls))
 				.FirstAsync(cancellationToken);
 
 			return Results.Ok(chatReadModel);
@@ -100,8 +104,10 @@ internal sealed class GetOrStartDirectChatHandler(
 		chatReadModel = await dbContext.Chats
 			.AsNoTracking()
 			.Where(x => x.Id == chat.Id)
-			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext))
+			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls))
 			.FirstAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyEachWithChat(chat.Id, RealtimeEvents.ChatCreated, [currentChatterId, secondChatterId]);
 
 		return Results.Created($"chats/{chat.Id}", chatReadModel);
 	}

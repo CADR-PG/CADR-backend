@@ -1,5 +1,7 @@
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
+using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -37,7 +39,8 @@ internal sealed class MarkChatAsReadEndpoint : IEndpoint
 
 internal sealed class MarkChatAsReadHandler(
 	CommunityDbContext dbContext,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	ChatRealtimeNotifier realtimeNotifier
 ) : IHttpRequestHandler<MarkChatAsRead>
 {
 	public async Task<IResult> Handle(MarkChatAsRead request, CancellationToken cancellationToken)
@@ -58,8 +61,18 @@ internal sealed class MarkChatAsReadHandler(
 		if (!messageExists)
 			return new ErrorResult("ChatMessage.NotFound", "Chat message not found.", 404);
 
-		if (participant.MarkAsRead(messageId, timeProvider))
-			await dbContext.SaveChangesAsync(cancellationToken);
+		if (!participant.MarkAsRead(messageId, timeProvider))
+			return Results.NoContent();
+
+		await dbContext.SaveChangesAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyParticipants(chatId, RealtimeEvents.ChatReadState, new ChatReadStateChangedEvent(chatId,
+			new ChatParticipantReadStateReadModel
+			{
+				ParticipantId = participant.UserId,
+				LastReadMessageId = participant.LastReadMessageId,
+				LastMessageReadAt = participant.LastMessageReadAt
+			}));
 
 		return Results.NoContent();
 	}

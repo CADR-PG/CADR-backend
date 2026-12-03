@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Profiles;
 using System.Linq.Expressions;
@@ -11,12 +12,13 @@ internal sealed class ChatParticipantReadModel
 	public required DateTimeOffset? JoinedAt { get; init; }
 	public required ChatParticipantRole? Role { get; init; }
 
-	public static Expression<Func<ChatParticipant, ChatParticipantReadModel>> MappingExpression => chatParticipant => new ChatParticipantReadModel
+	public static Expression<Func<ChatParticipant, ChatParticipantReadModel>> GetMappingExpression(AvatarUrls avatarUrls) => chatParticipant => new ChatParticipantReadModel
 	{
 		Profile = new UserProfileSummaryReadModel
 		{
 			UserId = chatParticipant.UserId,
-			Name = chatParticipant.UserProfile!.Name
+			Name = chatParticipant.UserProfile!.Name,
+			AvatarUrl = AvatarUrls.Get(avatarUrls.Container, chatParticipant.UserId, chatParticipant.UserProfile!.HasAvatar, chatParticipant.UserProfile!.AvatarChangedAt)
 		},
 		Name = chatParticipant.Name,
 		JoinedAt = chatParticipant.JoinedAt,

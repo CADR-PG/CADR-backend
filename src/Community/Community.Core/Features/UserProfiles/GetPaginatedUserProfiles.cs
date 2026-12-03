@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Models.Profiles;
@@ -30,7 +31,8 @@ internal sealed class GetPaginatedUserProfilesEndpoint : IEndpoint
 }
 
 internal sealed class GetPaginatedUserProfilesHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetPaginatedUserProfiles>
 {
 	public async Task<IResult> Handle(GetPaginatedUserProfiles request, CancellationToken cancellationToken)
@@ -53,7 +55,7 @@ internal sealed class GetPaginatedUserProfilesHandler(
 		var finalDbQuery = baseDbQuery
 			.OrderBy(userProfile => userProfile.Name)
 			.ThenBy(userProfile => userProfile.UserId)
-			.Select(UserProfileSummaryReadModel.MappingExpression);
+			.Select(UserProfileSummaryReadModel.GetMappingExpression(avatarUrls));
 
 		var readModels = await OffsetPaginated.Create(finalDbQuery, pageNumber, pageSize, cancellationToken);
 		return Results.Ok(readModels);

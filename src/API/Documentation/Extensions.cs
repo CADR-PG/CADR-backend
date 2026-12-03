@@ -13,6 +13,7 @@ internal static class Extensions
 		{
 			options.AddSchemaTransformer<RequestBodySchemaTransformer>();
 			options.AddOperationTransformer<ResponseBodyOperationTransformer>();
+			options.AddOperationTransformer<ServerSentEventsOperationTransformer>();
 		});
 	}
 

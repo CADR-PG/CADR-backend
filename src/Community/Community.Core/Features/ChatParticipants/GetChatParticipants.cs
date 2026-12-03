@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Models.Chats;
@@ -30,7 +31,8 @@ internal sealed class GetChatParticipantsEndpoint() : IEndpoint
 }
 
 internal sealed class GetChatParticipantsHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetChatParticipants>
 {
 	public async Task<IResult> Handle(GetChatParticipants request, CancellationToken cancellationToken)
@@ -48,7 +50,7 @@ internal sealed class GetChatParticipantsHandler(
 			.AsNoTracking()
 			.Active(chatId)
 			.OrderBy(participant => participant.JoinedAt)
-			.Select(ChatParticipantReadModel.MappingExpression);
+			.Select(ChatParticipantReadModel.GetMappingExpression(avatarUrls));
 
 		var response = await Listed.Create(finalDbQuery, cancellationToken);
 		return Results.Ok(response);

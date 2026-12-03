@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
@@ -37,7 +38,8 @@ internal sealed class GetGroupChatAddMembersCandidatesEndpoint() : IEndpoint
 }
 
 internal sealed class GetGroupChatAddMembersCandidatesHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetGroupChatAddMembersCandidates>
 {
 	public async Task<IResult> Handle(GetGroupChatAddMembersCandidates request, CancellationToken cancellationToken)
@@ -69,7 +71,7 @@ internal sealed class GetGroupChatAddMembersCandidatesHandler(
 		var finalDbQuery = baseDbQuery
 			.OrderBy(userProfile => userProfile.Name)
 			.ThenBy(userProfile => userProfile.UserId)
-			.Select(UserProfileSummaryReadModel.MappingExpression);
+			.Select(UserProfileSummaryReadModel.GetMappingExpression(avatarUrls));
 
 		var readModels = await OffsetPaginated.Create(finalDbQuery, pageNumber, pageSize, cancellationToken);
 		return Results.Ok(readModels);

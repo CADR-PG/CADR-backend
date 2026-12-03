@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Entities.Friendships;
 using Community.Core.Models.Profiles;
 using System.Linq.Expressions;
@@ -10,7 +11,7 @@ internal sealed record IncomingFriendRequestReadModel
 	public required DateTimeOffset SentAt { get; init; }
 	public required UserProfileSummaryReadModel Profile { get; init; }
 
-	public static readonly Expression<Func<FriendRequest, IncomingFriendRequestReadModel>> MappingExpression =
+	public static Expression<Func<FriendRequest, IncomingFriendRequestReadModel>> GetMappingExpression(AvatarUrls avatarUrls) =>
 		friendRequest =>
 			new IncomingFriendRequestReadModel
 			{
@@ -19,7 +20,8 @@ internal sealed record IncomingFriendRequestReadModel
 				Profile = new UserProfileSummaryReadModel
 				{
 					UserId = friendRequest.SenderId,
-					Name = friendRequest.SenderProfile!.Name
+					Name = friendRequest.SenderProfile!.Name,
+					AvatarUrl = AvatarUrls.Get(avatarUrls.Container, friendRequest.SenderId, friendRequest.SenderProfile!.HasAvatar, friendRequest.SenderProfile!.AvatarChangedAt)
 				}
 			};
 }

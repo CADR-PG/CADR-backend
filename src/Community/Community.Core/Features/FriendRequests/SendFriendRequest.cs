@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Friendships;
@@ -38,7 +39,8 @@ internal sealed class SendFriendRequestEndpoint : IEndpoint
 internal sealed class SendFriendRequestHandler(
 	FriendshipsService friendshipsService,
 	CommunityDbContext dbContext,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<SendFriendRequest>
 {
 	public async Task<IResult> Handle(
@@ -68,7 +70,7 @@ internal sealed class SendFriendRequestHandler(
 			.AnyAsync(friendship => friendship.LowerUserId == lowerUserId && friendship.HigherUserId == higherUserId, cancellationToken);
 
 		if (friendshipExists)
-			return Results.Ok(OutgoingFriendRequestReadModel.Accepted(receiverProfile));
+			return Results.Ok(OutgoingFriendRequestReadModel.Accepted(receiverProfile, avatarUrls));
 
 		var receiverPendingRequestExists = await dbContext.FriendRequests
 			.AnyAsync(friendRequest => friendRequest.SenderId == receiverId
@@ -79,7 +81,7 @@ internal sealed class SendFriendRequestHandler(
 		if (receiverPendingRequestExists)
 		{
 			await friendshipsService.StartFriendship(senderId, receiverId, cancellationToken);
-			return Results.Ok(OutgoingFriendRequestReadModel.Accepted(receiverProfile));
+			return Results.Ok(OutgoingFriendRequestReadModel.Accepted(receiverProfile, avatarUrls));
 		}
 
 		var senderFriendRequest = await dbContext.FriendRequests
@@ -108,6 +110,6 @@ internal sealed class SendFriendRequestHandler(
 				.SingleAsync(friendRequest => friendRequest.SenderId == senderId && friendRequest.ReceiverId == receiverId, cancellationToken);
 		}
 
-		return Results.Ok(OutgoingFriendRequestReadModel.Sent(senderFriendRequest, receiverProfile));
+		return Results.Ok(OutgoingFriendRequestReadModel.Sent(senderFriendRequest, receiverProfile, avatarUrls));
 	}
 }

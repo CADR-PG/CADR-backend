@@ -118,6 +118,61 @@ Configuration (`Shared:Messaging`):
 
 ---
 
+## 📡 Real-time notifications (Server-Sent Events)
+
+`GET /community/events` (authorized, `EventSource` with `withCredentials: true`) streams events of the current user.
+The first event is `ready` - reload the state through the REST API after receiving it (events missed while disconnected are not replayed),
+`heartbeat` is sent every 20 s. Every event has an `id` and JSON `data`.
+
+| Event | Recipients | Data |
+|-------|------------|------|
+| `chat.created` | both users of a new direct chat | `ChatReadModel` of the recipient |
+| `chat.joined` | group creator & members, members added (or re-added) later | `ChatReadModel` of the recipient |
+| `chat.message.created` | active chat participants (including the author) | `chatId`, `clientMessageId`, `message` (with `sender`) |
+| `chat.message.updated` | active chat participants | `chatId`, `message` |
+| `chat.message.deleted` | active chat participants | `chatId`, `messageId`, `deletedBy`, `deletedAt` |
+| `chat.message.pinned` | active chat participants | `chatId`, `pin`, `eventMessage` |
+| `chat.message.unpinned` | active chat participants | `chatId`, `messageId`, `unpinnedBy` |
+| `chat.read-state` | active chat participants | `chatId`, `readState` |
+
+How it works with many API instances:
+
+- the API publishes `RealtimeNotification` (recipients + serialized event) after the changes are committed - **best effort**, without the outbox
+  (the sending endpoint is buffered in memory, nothing is stored in the message store),
+- topic `community.realtime-notifications` has **one subscription per API instance** (`api-realtime-{instanceId}`, created on startup,
+  deleted by Azure Service Bus after 5 minutes of inactivity), so every instance receives every notification,
+- the Wolverine handler runs **in the API only** (excluded from the message broker) and writes the event to the `Channel` of every SSE connection
+  of the recipients connected to that instance - notifications for users not connected to the instance are ignored,
+- the listener is not durable, no retries (an error discards the notification), messages expire after 30 s.
+
+The API creates its subscription on startup, so its Azure Service Bus credentials need the **`Manage`** claim and `Shared:Messaging:AutoProvision` has to be enabled.
+
+Configuration (`Community:Realtime`, all optional): `InstanceId` (default: random, max 37 characters), `HeartbeatInterval`,
+`ConnectionBufferCapacity` (a client that does not keep up is disconnected), `MessageTimeToLive`.
+
+---
+
+## 🖼️ User avatars
+
+- `PUT /user-profile/avatar` – `multipart/form-data` with the field `file`: JPEG, PNG or WebP, at most **5 MB** and 4096 × 4096 px,
+  at most **2 changes a day** (separately from name/note edits, removing is not limited) – errors `UserProfile.InvalidAvatar` (400),
+  `UserProfile.AvatarTooLarge` (413, requests far over the limit are cut off by Kestrel with an empty 413), `UserProfile.AvatarChangeLimitReached` (429),
+- `DELETE /user-profile/avatar`.
+
+The image is validated and processed **synchronously in the API** (SkiaSharp): the center square, with the EXIF orientation applied, is encoded again as
+a **512 × 512 WebP** without metadata (no EXIF/GPS, no data appended to the file) and stored as `community-avatars/{userId}.webp`
+(overwritten on every change). The profile keeps `HasAvatar`, `AvatarChangedAt` (last upload) and `AvatarChangesCount` (uploads on that UTC day).
+
+Profile summaries (`UserProfileSummaryReadModel` – friends, chats, messages, SSE events…) and `GET /user-profile` contain `avatarUrl`:
+the public URL of the blob, built from the storage account connection string (`Azure:StorageAccountConnectionString`), with the version
+`?v={AvatarChangedAt in Unix ms}` – Blob Storage ignores it, but a changed avatar gets a new URL, so blobs are served with
+`Cache-Control: public, max-age=31536000` (a CDN has to include the query string in the cache key).
+
+In production the `community-avatars` container has to exist with **anonymous read access to blobs** (`Blob` access level, account setting
+`AllowBlobPublicAccess`), or be served by a CDN. In `Development` the API creates it on startup.
+
+---
+
 ## ⏱️ Scheduled jobs (Azure Functions)
 
 **`FunctionsWorker`** is an Azure Functions host (isolated worker, .NET 10) that references the modules.

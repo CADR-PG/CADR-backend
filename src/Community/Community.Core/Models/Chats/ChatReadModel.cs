@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Profiles;
@@ -22,7 +23,7 @@ internal sealed record ChatReadModel
 	public required int UnreadMessagesCount { get; set; }
 	public required LastMessageReadModel? LastMessage { get; set; }
 
-	public static Expression<Func<Chat, ChatReadModel>> GetMappingExpression(UserId userId, CommunityDbContext dbContext) => chat => new ChatReadModel
+	public static Expression<Func<Chat, ChatReadModel>> GetMappingExpression(UserId userId, CommunityDbContext dbContext, AvatarUrls avatarUrls) => chat => new ChatReadModel
 	{
 		Id = chat.Id,
 		Name = chat.Name,
@@ -34,7 +35,8 @@ internal sealed record ChatReadModel
 				.Select(participant => new UserProfileSummaryReadModel
 				{
 					UserId = participant.UserId,
-					Name = participant.Name ?? participant.UserProfile!.Name
+					Name = participant.Name ?? participant.UserProfile!.Name,
+					AvatarUrl = AvatarUrls.Get(avatarUrls.Container, participant.UserId, participant.UserProfile!.HasAvatar, participant.UserProfile!.AvatarChangedAt)
 				})
 				.FirstOrDefault()
 			: null,

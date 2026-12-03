@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Friendships;
@@ -33,7 +34,8 @@ internal sealed class GetBlockedUsersEndpoint : IEndpoint
 }
 
 internal sealed class GetBlockedUsersHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetBlockedUsers>
 {
 	public async Task<IResult> Handle(GetBlockedUsers request, CancellationToken cancellationToken)
@@ -57,7 +59,7 @@ internal sealed class GetBlockedUsersHandler(
 
 		var finalDbQuery = baseDbQuery
 			.OrderByDescending(userBlock => userBlock.BlockedAt)
-			.Select(BlockedUserReadModel.MappingExpression);
+			.Select(BlockedUserReadModel.GetMappingExpression(avatarUrls));
 
 		var readModels = await OffsetPaginated.Create(finalDbQuery, pageNumber, pageSize, cancellationToken);
 		return Results.Ok(readModels);

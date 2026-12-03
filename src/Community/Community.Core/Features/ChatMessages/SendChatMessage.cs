@@ -1,8 +1,10 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Configurations;
 using Community.Core.Database.Extensions;
 using Community.Core.Entities.Chats;
 using Community.Core.Models.Chats;
+using Community.Core.Realtime;
 using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -49,7 +51,9 @@ internal sealed class SendChatMessageEndpoint : IEndpoint
 internal sealed class SendChatMessageHandler(
 	CommunityDbContext dbContext,
 	ISnowflakeIdProvider idProvider,
-	TimeProvider timeProvider
+	TimeProvider timeProvider,
+	ChatRealtimeNotifier realtimeNotifier,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<SendChatMessage>
 {
 	public async Task<IResult> Handle(
@@ -109,8 +113,11 @@ internal sealed class SendChatMessageHandler(
 		var readModel = await dbContext.ChatMessages
 			.AsNoTracking()
 			.Where(chatMessage => chatMessage.Id == message.Id)
-			.Select(ChatMessageReadModel.MappingExpression)
+			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 			.FirstAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyParticipants(chatId, RealtimeEvents.ChatMessageCreated,
+			new ChatMessageCreatedEvent(chatId, payload.ClientMessageId, readModel));
 
 		return Results.Created($"chats/{chatId}/messages/{message.Id}", readModel);
 	}
@@ -121,6 +128,6 @@ internal sealed class SendChatMessageHandler(
 			.Where(chatMessage => chatMessage.ChatId == chatId
 								  && chatMessage.SenderId == senderId
 								  && chatMessage.ClientMessageId == clientMessageId)
-			.Select(ChatMessageReadModel.MappingExpression)
+			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 			.FirstOrDefaultAsync(cancellationToken);
 }

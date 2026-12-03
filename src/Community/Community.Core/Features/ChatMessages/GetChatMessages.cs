@@ -1,3 +1,4 @@
+using Community.Core.Avatars;
 using Community.Core.Database;
 using Community.Core.Database.Extensions;
 using Community.Core.Models.Chats;
@@ -41,7 +42,8 @@ internal sealed class GetChatMessagesEndpoint : IEndpoint
 }
 
 internal sealed class GetChatMessagesHandler(
-	CommunityDbContext dbContext
+	CommunityDbContext dbContext,
+	AvatarUrls avatarUrls
 ) : IHttpRequestHandler<GetChatMessages>
 {
 	private const int DefaultLimit = 50;
@@ -87,14 +89,14 @@ internal sealed class GetChatMessagesHandler(
 				.Where(m => m.Id <= aroundId)
 				.OrderByDescending(m => m.Id)
 				.Take(olderCount)
-				.Select(ChatMessageReadModel.MappingExpression)
+				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 				.ToListAsync(cancellationToken);
 
 			var newer = await baseDbQuery
 				.Where(m => m.Id > aroundId)
 				.OrderBy(m => m.Id)
 				.Take(newerCount)
-				.Select(ChatMessageReadModel.MappingExpression)
+				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 				.ToListAsync(cancellationToken);
 
 			newer.Reverse();
@@ -106,7 +108,7 @@ internal sealed class GetChatMessagesHandler(
 				.Where(m => m.Id > afterId)
 				.OrderBy(m => m.Id)
 				.Take(limit)
-				.Select(ChatMessageReadModel.MappingExpression)
+				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 				.ToListAsync(cancellationToken);
 
 			messages.Reverse();
@@ -119,7 +121,7 @@ internal sealed class GetChatMessagesHandler(
 			messages = await baseDbQuery
 				.OrderByDescending(m => m.Id)
 				.Take(limit)
-				.Select(ChatMessageReadModel.MappingExpression)
+				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 				.ToListAsync(cancellationToken);
 		}
 
@@ -135,7 +137,8 @@ internal sealed class GetChatMessagesHandler(
 				.Select(participant => new UserProfileSummaryReadModel
 				{
 					UserId = participant.UserId,
-					Name = participant.Name ?? participant.UserProfile!.Name
+					Name = participant.Name ?? participant.UserProfile!.Name,
+					AvatarUrl = AvatarUrls.Get(avatarUrls.Container, participant.UserId, participant.UserProfile!.HasAvatar, participant.UserProfile!.AvatarChangedAt)
 				})
 				.ToListAsync(cancellationToken)
 			: [];
