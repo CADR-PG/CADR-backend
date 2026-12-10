@@ -1,5 +1,6 @@
 using Azure.Identity;
 using Azure.Storage.Blobs;
+using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -42,7 +43,12 @@ public class ShopModule : IModule
 		services.AddScoped<GetUsersGamesLibraryHandler>();
 		services.AddScoped<LibraryService>();
 		services.AddScoped<ShopUserService>();
+		services.AddScoped<WalletService>();
+		services.AddScoped<WalletCurrencyService>();
 		services.AddScoped<GetWalletBalanceHandler>();
+		services.AddScoped<TopUpWalletHandler>();
+		services.AddScoped<SetGamePricesHandler>();
+		services.AddValidatorsFromAssemblyContaining<ShopModule>(includeInternalTypes: true);
 		services.AddScoped<PlayGameHandler>();
 		services.AddScoped<GetMostPopularGamesHandler>();
 		services.AddSingleton<FilesContainerClient>();
@@ -62,6 +68,7 @@ public class ShopModule : IModule
 		AddDatabase(builder);
 		services.AddScoped<LibraryService>();
 		services.AddScoped<ShopUserService>();
+		services.AddScoped<WalletService>();
 
 		services.ConfigureWolverine(options =>
 		{
@@ -102,6 +109,8 @@ public class ShopModule : IModule
 		shop.Map<BuyGameEndpoint>();
 		shop.Map<GetUsersGamesLibraryEndpoint>();
 		shop.Map<GetWalletBalanceEndpoint>();
+		shop.Map<TopUpWalletEndpoint>();
+		shop.Map<SetGamePricesEndpoint>();
 		shop.Map<PlayGameEndpoint>();
 		shop.Map<GetMostPopularGamesEndpoint>();
 	}

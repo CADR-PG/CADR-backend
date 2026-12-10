@@ -35,7 +35,6 @@ public class PaymentsStripeModule : IModule
 
 		services.AddScoped<IPaymentsProvider, PaymentsProvider>();
 		services.AddScoped<CreateCustomerHandler>();
-		services.AddScoped<PayHandler>();
 		services.AddScoped<StripeWebhookHandler>();
 
 		services.ConfigureWolverine(options =>
@@ -103,7 +102,6 @@ public class PaymentsStripeModule : IModule
 	{
 		var payments = endpoints.MapGroup(Name.ToLowerInvariant()).WithTags(Name);
 		payments.Map<CreateCustomerEndpoint>();
-		payments.Map<PayEndpoint>();
 		payments.Map<StripeWebhookEndpoint>();
 	}
 

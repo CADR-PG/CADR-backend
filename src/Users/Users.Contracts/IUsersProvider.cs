@@ -23,4 +23,8 @@ public interface IUsersProvider
 
 	/// <summary>Users with the given ids - ids of non-existing users are skipped.</summary>
 	public Task<IReadOnlyList<UserReadModel>> GetUsers(IReadOnlyCollection<UserId> userIds, CancellationToken cancellationToken);
+
+	/// <summary>Country (English name, e.g. "Poland") the user last logged in from, based on the IP address.</summary>
+	/// <returns><c>null</c> when the user never logged in from a locatable address.</returns>
+	public Task<string?> GetLastLoginCountry(UserId userId, CancellationToken cancellationToken);
 }

@@ -4,6 +4,7 @@ using Shared.ValueObjects;
 using Shop.Core.Database;
 using Shop.Core.Database.Extensions;
 using Shop.Core.Entities.Funds;
+using Shop.Core.Entities.Payments;
 using Shop.Core.Entities.Users;
 using Users.Contracts;
 

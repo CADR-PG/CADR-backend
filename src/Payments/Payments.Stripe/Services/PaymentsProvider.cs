@@ -1,5 +1,7 @@
+using Microsoft.Extensions.Options;
 using Payments.Contracts;
 using Payments.Contracts.Checkout;
+using Payments.Stripe.Settings;
 using Stripe;
 using Stripe.Checkout;
 
@@ -8,12 +10,10 @@ namespace Payments.Stripe.Services;
 internal sealed class PaymentsProvider(
 	StripeCustomersService customersService,
 	StripeProductsService productsService,
-	IStripeClient stripeClient
+	IStripeClient stripeClient,
+	IOptions<StripeClientSettings> settings
 ) : IPaymentsProvider
 {
-	private const string SuccessUrl = "https://localhost:5173/?session_id={CHECKOUT_SESSION_ID}";
-	private const string CancelUrl = "https://localhost:5173/";
-
 	public async Task<CheckoutSession?> CreateCheckoutSession(CheckoutRequest request, CancellationToken cancellationToken)
 	{
 		var customerId = await customersService.GetOrCreate(request.UserId, cancellationToken);
@@ -27,8 +27,9 @@ internal sealed class PaymentsProvider(
 		{
 			Mode = "payment",
 			Customer = customerId,
-			SuccessUrl = SuccessUrl,
-			CancelUrl = CancelUrl,
+			// OriginalString keeps the {CHECKOUT_SESSION_ID} placeholder exactly as configured
+			SuccessUrl = settings.Value.SuccessUrl.OriginalString,
+			CancelUrl = settings.Value.CancelUrl.OriginalString,
 			LineItems =
 			[
 				new SessionLineItemOptions

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Shared.ValueObjects;
 using Shop.Core.Database;
 using Shop.Core.Entities.Funds;
+using Shop.Core.Entities.Payments;
 using Shop.Core.Entities.Users;
 
 namespace Shop.Core.Services;

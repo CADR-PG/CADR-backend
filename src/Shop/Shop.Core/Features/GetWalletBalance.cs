@@ -1,13 +1,13 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
 using Shop.Core.Database;
-using Shop.Core.Entities.Catalog;
+using Shop.Core.Services;
+using System.Globalization;
 
 namespace Shop.Core.Features;
 
@@ -22,13 +22,17 @@ internal sealed class GetWalletBalanceEndpoint : IEndpoint
 }
 
 internal sealed class GetWalletBalanceHandler(
-	ShopDbContext dbContext
+	ShopDbContext dbContext,
+	WalletCurrencyService walletCurrencyService
 ) : IHttpRequestHandler<GetWalletBalance>
 {
 	public async Task<IResult> Handle(GetWalletBalance request, CancellationToken cancellationToken)
 	{
-		var wallet = await dbContext.Wallets.FirstOrDefaultAsync(x => x.UserId == request.CurrentUser.Id, cancellationToken);
+		// Only reads - the currency is resolved for display, nothing is saved here
+		var currency = await walletCurrencyService.Resolve(request.CurrentUser.Id, cancellationToken);
+		var wallet = await dbContext.Wallets.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == request.CurrentUser.Id, cancellationToken);
 		var balance = wallet?.Ballance ?? 0;
-		return Results.Ok($"{balance / 100m:0.00} PLN");
+		// Invariant culture: always "12.50 EUR" (a Polish server would write "12,50", which the frontend cannot parse)
+		return Results.Ok(string.Create(CultureInfo.InvariantCulture, $"{balance / 100m:0.00} {currency}"));
 	}
 }
