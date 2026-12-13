@@ -12,7 +12,6 @@ internal interface IIpApiClient
 
 internal static class IpApiDefaults
 {
-	// Used when the real address cannot be located (e.g. localhost) - its location says nothing about the user
 	public const string FallbackIpAddress = "8.8.8.8";
 }
 

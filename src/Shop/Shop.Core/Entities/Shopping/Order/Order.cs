@@ -29,7 +29,6 @@ public class Order
 		CreatedAt = DateTime.UtcNow,
 	};
 
-	// Order without a game - paid amount is credited to the user's wallet
 	public static Order CreateWalletTopUp(UserId userId, long amount, string currency) => new()
 	{
 		Id = Guid.NewGuid(),

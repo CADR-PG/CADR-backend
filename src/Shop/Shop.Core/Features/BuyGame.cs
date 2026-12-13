@@ -19,7 +19,6 @@ internal sealed record BuyGame([FromBody] BuyGame.Data Body, CurrentUser Current
 {
 	internal record Data(Guid GameId, PaymentMethods PaymentMethod = PaymentMethods.Stripe);
 
-	// Sent by the frontend as "Stripe" / "Wallet"
 	[JsonConverter(typeof(JsonStringEnumConverter<PaymentMethods>))]
 	internal enum PaymentMethods
 	{
@@ -63,9 +62,8 @@ internal sealed class BuyGameHandler(
 		if (game is null)
 			return new ErrorResult("GameNotFound", "Game does not exist.", 404);
 
-		// The user pays in their wallet currency - a game without a price in it is not sold to them
 		var currency = await walletCurrencyService.Resolve(userId, cancellationToken);
-		await dbContext.SaveChangesAsync(cancellationToken); // persists a just-created shop user / wallet and its currency
+		await dbContext.SaveChangesAsync(cancellationToken);
 		var gamePrice = game.FindPrice(currency);
 		if (gamePrice is null)
 			return new ErrorResult("GameNotAvailableInCurrency", $"This game is not sold in {currency}.", 404);
@@ -81,7 +79,6 @@ internal sealed class BuyGameHandler(
 
 		if (request.Body.PaymentMethod == BuyGame.PaymentMethods.Wallet)
 		{
-			// Charge, order, history entry and library entry are saved all-or-nothing
 			await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
 			var walletOrder = Order.Create(userId, gameId, price, gamePrice.Currency, OrderStatus.Succeeded);

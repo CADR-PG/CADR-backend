@@ -69,7 +69,7 @@ services:
   cadr.stripe:
     image: stripe/stripe-cli:latest
     container_name: cadr-stripe
-    command: listen --skip-verify --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed --forward-to ${STRIPE_WEBHOOK_FORWARD_URL:-http://localhost:8080/payments-stripe/webhook}
+    command: listen --skip-verify --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,charge.refunded,refund.created,refund.updated,refund.failed --forward-to ${STRIPE_WEBHOOK_FORWARD_URL:-http://localhost:8080/payments-stripe/webhook}
     environment:
       - STRIPE_API_KEY=${Payments__Stripe__SecretApiKey:-}
       - STRIPE_DEVICE_NAME=cadr-docker

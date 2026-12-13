@@ -9,7 +9,6 @@ using Payments.Contracts.Commands;
 using Payments.Contracts.Events;
 using Payments.Stripe.Database;
 using Payments.Stripe.Features;
-using Payments.Stripe.Messages;
 using Payments.Stripe.Services;
 using Payments.Stripe.Settings;
 using Shared.Endpoints;
@@ -33,14 +32,13 @@ public class PaymentsStripeModule : IModule
 		AddDatabase(builder);
 		AddStripe(builder);
 
-		services.AddScoped<IPaymentsProvider, PaymentsProvider>();
 		services.AddScoped<CreateCustomerHandler>();
 		services.AddScoped<StripeWebhookHandler>();
 
 		services.ConfigureWolverine(options =>
 		{
 			RoutePaymentsCommands(options);
-			options.PublishMessage<StripeEventReceived>().ToAzureServiceBusQueue(StripeEventReceived.QueueName);
+			options.PublishMessage<PaymentStatusChanged>().ToAzureServiceBusTopic(PaymentStatusChanged.TopicName);
 		});
 	}
 
@@ -55,14 +53,9 @@ public class PaymentsStripeModule : IModule
 
 			RoutePaymentsCommands(options);
 			options.ListenToAzureServiceBusQueue(PaymentsQueues.Commands);
-			options.ListenToAzureServiceBusQueue(StripeEventReceived.QueueName);
 			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant())
 				.FromTopic(UserRegistered.TopicName)
 				.AddStickyHandler(typeof(Handlers.UserRegisteredHandler));
-
-			options.PublishMessage<PaymentSucceeded>().ToAzureServiceBusTopic(PaymentSucceeded.TopicName);
-			options.PublishMessage<PaymentFailed>().ToAzureServiceBusTopic(PaymentFailed.TopicName);
-			options.PublishMessage<PaymentRefunded>().ToAzureServiceBusTopic(PaymentRefunded.TopicName);
 		});
 	}
 
@@ -77,6 +70,7 @@ public class PaymentsStripeModule : IModule
 		options.Discovery.IncludeAssembly(typeof(PaymentsStripeModule).Assembly);
 
 		options.CodeGeneration.AlwaysUseServiceLocationFor<PaymentsStripeDbContext>();
+		options.CodeGeneration.AlwaysUseServiceLocationFor<IPaymentsProvider>();
 	}
 
 	private static void AddDatabase(IHostApplicationBuilder builder)
@@ -96,6 +90,7 @@ public class PaymentsStripeModule : IModule
 		services.AddSettingsWithOptions<StripeClientSettings>(configuration);
 		services.AddScoped<StripeCustomersService>();
 		services.AddScoped<StripeProductsService>();
+		services.AddScoped<IPaymentsProvider, PaymentsProvider>();
 	}
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)

@@ -29,7 +29,6 @@ internal sealed class GetListOfGamesHandler(
 {
 	public async Task<IResult> Handle(GetListOfGames request, CancellationToken cancellationToken)
 	{
-		// Only games with a price in the viewer's wallet currency are listed, priced in that currency
 		var currency = await walletCurrencyService.Resolve(request.CurrentUser.Id, cancellationToken);
 
 		var gamesList = dbContext.Games

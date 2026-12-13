@@ -28,13 +28,11 @@ internal sealed class GetMostPopularGamesHandler(ShopDbContext dbContext, Wallet
 {
 	public async Task<IResult> Handle(GetMostPopularGames request, CancellationToken cancellationToken)
 	{
-		// Only games with a price in the viewer's wallet currency are listed, priced in that currency
 		var currency = await walletCurrencyService.Resolve(request.CurrentUser.Id, cancellationToken);
 		var since = DateTime.UtcNow.AddDays(-7);
 
 		var topPlaysQuery = dbContext.GamePlays
 			.Where(p => p.LastPlayedAt >= since)
-			// Filtered before paging, so the page and its total count contain only games sold in this currency
 			.Where(p => dbContext.Prices.Any(price => price.GameId == p.GameId && price.Currency == currency))
 			.GroupBy(p => p.GameId)
 			.Select(g => new { GameId = g.Key, PlaysCount = g.Count() })

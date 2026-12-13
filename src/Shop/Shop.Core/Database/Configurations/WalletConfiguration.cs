@@ -9,7 +9,6 @@ internal sealed class WalletConfiguration : IEntityTypeConfiguration<Wallets>
 {
 	public void Configure(EntityTypeBuilder<Wallets> builder)
 	{
-		// The database itself rejects a negative balance, whatever code or query tries to write it
 		builder.ToTable(table => table.HasCheckConstraint("CK_Wallets_Ballance_NonNegative", "\"Ballance\" >= 0"));
 
 		builder.HasKey(wallet => wallet.Id);
@@ -38,9 +37,8 @@ internal sealed class WalletTransactionConfiguration : IEntityTypeConfiguration<
 	{
 		builder.ToTable("WalletTransactions", table =>
 		{
-			// Purchases take money out, everything else puts money in
 			table.HasCheckConstraint("CK_WalletTransactions_AmountSign",
-				"(\"TransactionType\" = 'Purchase' AND \"Amount\" < 0) OR (\"TransactionType\" <> 'Purchase' AND \"Amount\" > 0)");
+				"(\"TransactionType\" IN ('Purchase', 'Refund') AND \"Amount\" < 0) OR (\"TransactionType\" NOT IN ('Purchase', 'Refund') AND \"Amount\" > 0)");
 			table.HasCheckConstraint("CK_WalletTransactions_Currency_Allowed", "\"Currency\" IN ('PLN', 'EUR', 'USD')");
 		});
 
@@ -49,7 +47,6 @@ internal sealed class WalletTransactionConfiguration : IEntityTypeConfiguration<
 		builder.HasKey(transaction => transaction.TransactionId);
 		builder.Property(transaction => transaction.TransactionType).HasConversion<string>().HasMaxLength(32);
 
-		// One order can change the wallet only once per type - a duplicated Stripe event cannot credit twice
 		builder.HasIndex(transaction => new { transaction.OrderId, transaction.TransactionType }).IsUnique();
 		builder.HasIndex(transaction => transaction.WalletId);
 	}

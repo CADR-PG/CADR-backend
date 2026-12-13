@@ -1,6 +1,5 @@
 namespace Shop.Core.Entities.Funds;
 
-/// <summary>Price of a game in one currency. A game has at most one price per currency (key: GameId + Currency).</summary>
 public class Price
 {
 	public const decimal MinorUnitsPerUnit = 100m;
@@ -9,7 +8,6 @@ public class Price
 
 	public long Amount { get; set; }
 
-	// ISO 4217 code, upper case: PLN / EUR / USD
 	public required string Currency { get; init; }
 	public DateTimeOffset ValidFrom { get; set; }
 	public string? StripePriceId { get; set; }

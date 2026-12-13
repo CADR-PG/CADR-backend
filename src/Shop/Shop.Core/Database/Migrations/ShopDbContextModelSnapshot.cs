@@ -281,7 +281,7 @@ namespace Shop.Core.Database.Migrations
 
                     b.ToTable("WalletTransactions", "Shop", t =>
                         {
-                            t.HasCheckConstraint("CK_WalletTransactions_AmountSign", "(\"TransactionType\" = 'Purchase' AND \"Amount\" < 0) OR (\"TransactionType\" <> 'Purchase' AND \"Amount\" > 0)");
+                            t.HasCheckConstraint("CK_WalletTransactions_AmountSign", "(\"TransactionType\" IN ('Purchase', 'Refund') AND \"Amount\" < 0) OR (\"TransactionType\" NOT IN ('Purchase', 'Refund') AND \"Amount\" > 0)");
 
                             t.HasCheckConstraint("CK_WalletTransactions_Currency_Allowed", "\"Currency\" IN ('PLN', 'EUR', 'USD')");
                         });

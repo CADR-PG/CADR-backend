@@ -27,7 +27,6 @@ internal sealed class PaymentsProvider(
 		{
 			Mode = "payment",
 			Customer = customerId,
-			// OriginalString keeps the {CHECKOUT_SESSION_ID} placeholder exactly as configured
 			SuccessUrl = settings.Value.SuccessUrl.OriginalString,
 			CancelUrl = settings.Value.CancelUrl.OriginalString,
 			LineItems =
@@ -51,4 +50,36 @@ internal sealed class PaymentsProvider(
 
 		return new CheckoutSession(session.Id, new Uri(session.Url));
 	}
+
+	public async Task<PaymentDetails?> GetPayment(string paymentId, CancellationToken cancellationToken)
+	{
+		Session session;
+		try
+		{
+			session = await new SessionService(stripeClient).GetAsync(
+				paymentId,
+				new SessionGetOptions { Expand = ["payment_intent.latest_charge"] },
+				cancellationToken: cancellationToken);
+		}
+		catch (StripeException exception) when (exception.StripeError?.Code == "resource_missing")
+		{
+			return null;
+		}
+
+		return new PaymentDetails(
+			session.Id,
+			ToPaymentStatus(session),
+			session.AmountTotal ?? 0,
+			session.Currency?.ToUpperInvariant() ?? string.Empty,
+			session.Metadata ?? new Dictionary<string, string>());
+	}
+
+	private static PaymentStatus ToPaymentStatus(Session session) => (session.Status, session.PaymentStatus) switch
+	{
+		("expired", _) => PaymentStatus.Expired,
+		_ when session.PaymentIntent?.LatestCharge?.Refunded == true => PaymentStatus.Refunded,
+		(_, "paid" or "no_payment_required") => PaymentStatus.Succeeded,
+		("complete", "unpaid") when session.PaymentIntent?.Status is "canceled" or "requires_payment_method" => PaymentStatus.Failed,
+		_ => PaymentStatus.Pending,
+	};
 }

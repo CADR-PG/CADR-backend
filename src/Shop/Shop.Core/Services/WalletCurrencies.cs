@@ -1,6 +1,5 @@
 namespace Shop.Core.Services;
 
-/// <summary>Currencies a wallet can be kept in and how the default one is picked from the user's country.</summary>
 public static class WalletCurrencies
 {
 	public const string Pln = "PLN";
@@ -11,7 +10,6 @@ public static class WalletCurrencies
 
 	public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal) { Pln, Eur, Usd };
 
-	// Euro area members (as of 2026), English names as returned by ipapi.co
 	private static readonly HashSet<string> EuroAreaCountries = new(StringComparer.OrdinalIgnoreCase)
 	{
 		"Austria", "Belgium", "Bulgaria", "Croatia", "Cyprus", "Estonia", "Finland", "France", "Germany", "Greece",
@@ -19,7 +17,6 @@ public static class WalletCurrencies
 		"Slovenia", "Spain",
 	};
 
-	/// <summary>EUR for the euro area, USD for the United States, PLN for everything else (including unknown).</summary>
 	public static string FromCountry(string? country) => country switch
 	{
 		null => Default,

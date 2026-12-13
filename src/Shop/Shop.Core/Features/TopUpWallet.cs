@@ -17,13 +17,12 @@ namespace Shop.Core.Features;
 
 internal sealed record TopUpWallet([FromBody] TopUpWallet.Data Body, CurrentUser CurrentUser) : IHttpRequest
 {
-	// Amount in minor units of the wallet currency, e.g. 2000 = 20.00 PLN / EUR / USD
 	internal record Data(long Amount);
 
 	internal record Result(Guid OrderId, Uri CheckoutUrl, string Currency);
 
-	public const long MinAmount = 200; // 2.00 - Stripe minimum for BLIK, also fine for EUR / USD
-	public const long MaxAmount = 100_000; // 1000.00
+	public const long MinAmount = 200;
+	public const long MaxAmount = 100_000;
 }
 
 internal sealed class TopUpWalletEndpoint : IEndpoint
@@ -52,7 +51,6 @@ internal sealed class TopUpWalletHandler(
 		var userId = request.CurrentUser.Id;
 		var amount = request.Body.Amount;
 
-		// The user pays in the wallet currency (from the login country, PLN by default)
 		var currency = await walletCurrencyService.Resolve(userId, cancellationToken);
 		var order = Order.CreateWalletTopUp(userId, amount, currency);
 

@@ -15,7 +15,6 @@ internal sealed class PriceConfiguration : IEntityTypeConfiguration<Price>
 			table.HasCheckConstraint("CK_Prices_Amount_NonNegative", "\"Amount\" >= 0");
 		});
 
-		// One price per game and currency
 		builder.HasKey(price => new { price.GameId, price.Currency });
 
 		builder.HasOne<Game>()

@@ -4,10 +4,11 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Payments.Stripe.Messages;
+using Payments.Contracts.Events;
 using Payments.Stripe.Settings;
 using Shared.Endpoints;
 using Stripe;
+using Stripe.Checkout;
 using Wolverine;
 
 namespace Payments.Stripe.Features;
@@ -27,6 +28,7 @@ internal sealed class StripeWebhookEndpoint : IEndpoint
 internal sealed partial class StripeWebhookHandler(
 	IOptions<StripeClientSettings> options,
 	IMessageBus messageBus,
+	IStripeClient stripeClient,
 	ILogger<StripeWebhookHandler> logger
 ) : IHttpRequestHandler<StripeWebhook>
 {
@@ -49,10 +51,37 @@ internal sealed partial class StripeWebhookHandler(
 			return Results.BadRequest();
 		}
 
-		await messageBus.PublishAsync(new StripeEventReceived(stripeEvent.Id, stripeEvent.Type, json));
+		var paymentId = stripeEvent.Data.Object switch
+		{
+			Session session => session.Id,
+			Charge charge => await FindCheckoutSessionId(charge.PaymentIntentId, cancellationToken),
+			Refund refund => await FindCheckoutSessionId(refund.PaymentIntentId, cancellationToken),
+			_ => null,
+		};
+
+		if (paymentId is null)
+			return Results.Ok();
+
+		LogPaymentEventReceived(stripeEvent.Type, paymentId);
+
+		await messageBus.PublishAsync(new PaymentStatusChanged(paymentId), new DeliveryOptions { GroupId = paymentId });
 
 		return Results.Ok();
 	}
+
+	private async Task<string?> FindCheckoutSessionId(string? paymentIntentId, CancellationToken cancellationToken)
+	{
+		if (paymentIntentId is null) return null;
+
+		var sessions = await new SessionService(stripeClient).ListAsync(
+			new SessionListOptions { PaymentIntent = paymentIntentId, Limit = 1 },
+			cancellationToken: cancellationToken);
+
+		return sessions.Data.FirstOrDefault()?.Id;
+	}
+
+	[LoggerMessage(LogLevel.Information, "Stripe event {EventType} received for payment {PaymentId}")]
+	private partial void LogPaymentEventReceived(string eventType, string paymentId);
 
 	[LoggerMessage(LogLevel.Warning, "Stripe webhook signature verification failed: {Reason}")]
 	private partial void LogInvalidSignature(string reason);

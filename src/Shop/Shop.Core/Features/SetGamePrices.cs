@@ -18,7 +18,6 @@ internal sealed record SetGamePrices(
 	CurrentUser CurrentUser,
 	[FromRoute] Guid GameId) : IHttpRequest
 {
-	// Minor units (e.g. 1199 = 11.99). A null amount leaves that price unchanged.
 	internal record Data(long? AmountPln, long? AmountEur, long? AmountUsd);
 
 	internal record Result(Guid GameId, IReadOnlyDictionary<string, decimal> Prices);
@@ -36,7 +35,6 @@ internal sealed class SetGamePricesEndpoint : IEndpoint
 		.ProducesError(404, "`GameNotFound`");
 }
 
-/// <summary>Lets the author of a game set its price in PLN, EUR and USD.</summary>
 internal sealed class SetGamePricesHandler(ShopDbContext dbContext) : IHttpRequestHandler<SetGamePrices>
 {
 	public async Task<IResult> Handle(SetGamePrices request, CancellationToken cancellationToken)

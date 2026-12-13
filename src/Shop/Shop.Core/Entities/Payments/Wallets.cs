@@ -7,7 +7,6 @@ public class Wallets
 {
 	public Guid Id { get; init; }
 	public UserId UserId { get; init; }
-	// In minor units. Changed only by WalletService (atomic SQL update + history entry), never set directly.
 	public long Ballance { get; init; }
 	public ICollection<Transactions> Transactions { get; init; } = [];
 

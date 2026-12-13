@@ -21,7 +21,6 @@ internal sealed record AddGameToStore(
 	CurrentUser CurrentUser,
 	[FromRoute] Guid ProjectId) : IHttpRequest
 {
-	// Amounts in minor units. Amount is the base PLN price; AmountEur / AmountUsd are optional prices set by the author.
 	internal record Data(string Title, string Description, string Version, long Amount, int AgeRestriction, GameStates State, Guid MainSceneFileId,
 		long? AmountEur = null, long? AmountUsd = null);
 };
@@ -52,7 +51,7 @@ internal sealed class AddGameToStoreHandler(
 		if (amountUsd is { } usd) otherPrices[WalletCurrencies.Usd] = usd;
 
 		var game = Game.Create(title, description, amount, WalletCurrencies.Default, ageRestriction, state, user.Id, otherPrices);
-		var basePrice = game.FindPrice(WalletCurrencies.Default)!; // always set - Amount is the PLN price
+		var basePrice = game.FindPrice(WalletCurrencies.Default)!;
 		await outbox.DbContext.Games.AddAsync(game, cancellationToken);
 
 		var gameVersion = await snapshotService.CreateSnapshot(game.Id, projectId, version, mainSceneFileId, cancellationToken);

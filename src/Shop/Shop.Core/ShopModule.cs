@@ -48,6 +48,8 @@ public class ShopModule : IModule
 		services.AddScoped<GetWalletBalanceHandler>();
 		services.AddScoped<TopUpWalletHandler>();
 		services.AddScoped<SetGamePricesHandler>();
+		services.AddScoped<RefundOrderHandler>();
+		services.AddScoped<GetMyOrdersHandler>();
 		services.AddValidatorsFromAssemblyContaining<ShopModule>(includeInternalTypes: true);
 		services.AddScoped<PlayGameHandler>();
 		services.AddScoped<GetMostPopularGamesHandler>();
@@ -74,8 +76,10 @@ public class ShopModule : IModule
 		{
 			ConfigureMessageHandlers(options);
 
-			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant()).FromTopic(PaymentSucceeded.TopicName);
-			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant()).FromTopic(PaymentFailed.TopicName);
+			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant())
+				.FromTopic(PaymentStatusChanged.TopicName)
+				.RequireSessions()
+				.ProcessInline();
 
 			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant())
 				.FromTopic(UserRegistered.TopicName)
@@ -111,6 +115,8 @@ public class ShopModule : IModule
 		shop.Map<GetWalletBalanceEndpoint>();
 		shop.Map<TopUpWalletEndpoint>();
 		shop.Map<SetGamePricesEndpoint>();
+		shop.Map<RefundOrderEndpoint>();
+		shop.Map<GetMyOrdersEndpoint>();
 		shop.Map<PlayGameEndpoint>();
 		shop.Map<GetMostPopularGamesEndpoint>();
 	}

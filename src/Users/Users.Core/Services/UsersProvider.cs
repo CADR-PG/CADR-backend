@@ -51,7 +51,6 @@ internal sealed class UsersProvider(UsersDbContext dbContext) : IUsersProvider
 	public async Task<string?> GetLastLoginCountry(UserId userId, CancellationToken cancellationToken)
 		=> await dbContext.UserLocationLogs
 			.AsNoTracking()
-			// Logins located through the fallback address are skipped - they would all point to the USA
 			.Where(log => log.UserId == userId && log.IpAddress != IpApiDefaults.FallbackIpAddress)
 			.OrderByDescending(log => log.OccuredAt)
 			.Select(log => log.Country)
