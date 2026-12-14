@@ -10,6 +10,11 @@ internal interface IIpApiClient
 	Task<IpAddressLocationReadModel> GetIpAddressGeolocationData(string ipAddress);
 }
 
+internal static class IpApiDefaults
+{
+	public const string FallbackIpAddress = "8.8.8.8";
+}
+
 file sealed class IpApiClient(HttpClient client) : IIpApiClient
 {
 	public async Task<IpAddressLocationReadModel> GetIpAddressGeolocationData(string ipAddress)
@@ -27,7 +32,7 @@ file sealed class IpApiClient(HttpClient client) : IIpApiClient
 #pragma warning restore CA1031
 		{
 			var response = await client.GetFromJsonAsync<IpAddressLocationReadModel>(
-				new Uri("/8.8.8.8/json", UriKind.Relative),
+				new Uri($"/{IpApiDefaults.FallbackIpAddress}/json", UriKind.Relative),
 				new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
 			return response!;

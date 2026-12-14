@@ -5,13 +5,14 @@ using Shared.ValueObjects;
 using Shop.Core.Entities.Catalog;
 using Shop.Core.Entities.Funds;
 using Shop.Core.Entities.Library;
+using Shop.Core.Entities.Payments;
 using Shop.Core.Entities.Shopping.Order;
 using Shop.Core.Entities.Users;
 using Users.Contracts.Database.References;
 
 namespace Shop.Core.Database;
 
-internal sealed class ShopDbContext(DbContextOptions<ShopDbContext> dbContextOptions) : DbContext(dbContextOptions)
+public sealed class ShopDbContext(DbContextOptions<ShopDbContext> dbContextOptions) : DbContext(dbContextOptions)
 {
 	public DbSet<Game> Games { get; init; } = null!;
 	public DbSet<Genre> Genres { get; init; } = null!;
@@ -22,6 +23,7 @@ internal sealed class ShopDbContext(DbContextOptions<ShopDbContext> dbContextOpt
 	public DbSet<Order> Orders { get; init; } = null!;
 	public DbSet<ShopUser> ShopUsers { get; init; } = null!;
 	public DbSet<Wallets> Wallets { get; init; } = null!;
+	public DbSet<Transactions> WalletTransactions { get; init; } = null!;
 	public DbSet<GamePlays> GamePlays { get; init; } = null!;
 
 	protected override void OnModelCreating(ModelBuilder builder)

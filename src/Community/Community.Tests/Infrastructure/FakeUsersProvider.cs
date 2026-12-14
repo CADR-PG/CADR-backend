@@ -45,4 +45,7 @@ internal sealed class FakeUsersProvider(FakeUsers users) : IUsersProvider
 
 	public Task<IReadOnlyList<UserReadModel>> GetUsers(IReadOnlyCollection<UserId> userIds, CancellationToken cancellationToken)
 		=> Task.FromResult(users.FindAll(userIds));
+
+	public Task<string?> GetLastLoginCountry(UserId userId, CancellationToken cancellationToken)
+		=> Task.FromResult<string?>(null);
 }

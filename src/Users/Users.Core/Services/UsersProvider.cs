@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Shared.ValueObjects;
 using Users.Contracts;
 using Users.Contracts.ReadModels;
+using Users.Core.Clients.IpApi;
 using Users.Core.Database;
 using Users.Core.ReadModels;
 
@@ -46,4 +47,12 @@ internal sealed class UsersProvider(UsersDbContext dbContext) : IUsersProvider
 			.Select(user => new UserReadModel(user.Id, user.Email, user.EmailConfirmation.IsConfirmed, user.LastLoggedInAt))
 			.ToListAsync(cancellationToken);
 	}
+
+	public async Task<string?> GetLastLoginCountry(UserId userId, CancellationToken cancellationToken)
+		=> await dbContext.UserLocationLogs
+			.AsNoTracking()
+			.Where(log => log.UserId == userId && log.IpAddress != IpApiDefaults.FallbackIpAddress)
+			.OrderByDescending(log => log.OccuredAt)
+			.Select(log => log.Country)
+			.FirstOrDefaultAsync(cancellationToken);
 }

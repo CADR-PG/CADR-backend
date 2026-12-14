@@ -18,7 +18,7 @@ namespace Shop.Core.Database.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("Shop")
-                .HasAnnotation("ProductVersion", "9.0.3")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -188,13 +188,12 @@ namespace Shop.Core.Database.Migrations
                     b.Property<Guid>("GameId")
                         .HasColumnType("uuid");
 
-                    b.Property<decimal>("Amount")
-                        .HasColumnType("numeric");
-
                     b.Property<string>("Currency")
-                        .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("StripePriceId")
                         .HasColumnType("text");
@@ -202,29 +201,14 @@ namespace Shop.Core.Database.Migrations
                     b.Property<DateTimeOffset>("ValidFrom")
                         .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("GameId");
+                    b.HasKey("GameId", "Currency");
 
-                    b.ToTable("Prices", "Shop");
-                });
+                    b.ToTable("Prices", "Shop", t =>
+                        {
+                            t.HasCheckConstraint("CK_Prices_Amount_NonNegative", "\"Amount\" >= 0");
 
-            modelBuilder.Entity("Shop.Core.Entities.Funds.Wallets", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<long?>("Ballance")
-                        .HasColumnType("bigint");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId")
-                        .IsUnique();
-
-                    b.ToTable("Wallets", "Shop");
+                            t.HasCheckConstraint("CK_Prices_Currency_Allowed", "\"Currency\" IN ('PLN', 'EUR', 'USD')");
+                        });
                 });
 
             modelBuilder.Entity("Shop.Core.Entities.Library.LibraryEntry", b =>
@@ -255,6 +239,75 @@ namespace Shop.Core.Database.Migrations
                         .IsUnique();
 
                     b.ToTable("LibraryEntries", "Shop");
+                });
+
+            modelBuilder.Entity("Shop.Core.Entities.Payments.Transactions", b =>
+                {
+                    b.Property<Guid>("TransactionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("TransactionDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("WalletId");
+
+                    b.HasIndex("OrderId", "TransactionType")
+                        .IsUnique();
+
+                    b.ToTable("WalletTransactions", "Shop", t =>
+                        {
+                            t.HasCheckConstraint("CK_WalletTransactions_AmountSign", "(\"TransactionType\" IN ('Purchase', 'Refund') AND \"Amount\" < 0) OR (\"TransactionType\" NOT IN ('Purchase', 'Refund') AND \"Amount\" > 0)");
+
+                            t.HasCheckConstraint("CK_WalletTransactions_Currency_Allowed", "\"Currency\" IN ('PLN', 'EUR', 'USD')");
+                        });
+                });
+
+            modelBuilder.Entity("Shop.Core.Entities.Payments.Wallets", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Ballance")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("Wallets", "Shop", t =>
+                        {
+                            t.HasCheckConstraint("CK_Wallets_Ballance_NonNegative", "\"Ballance\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Shop.Core.Entities.Review", b =>
@@ -295,7 +348,35 @@ namespace Shop.Core.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CheckoutSessionId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid?>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CheckoutSessionId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "GameId");
 
                     b.ToTable("Orders", "Shop");
                 });
@@ -306,9 +387,17 @@ namespace Shop.Core.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PrefferedCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
                     b.HasKey("Id");
 
-                    b.ToTable("ShopUsers", "Shop");
+                    b.ToTable("ShopUsers", "Shop", t =>
+                        {
+                            t.HasCheckConstraint("CK_ShopUsers_PrefferedCurrency_Allowed", "\"PrefferedCurrency\" IN ('PLN', 'EUR', 'USD')");
+                        });
                 });
 
             modelBuilder.Entity("Users.Contracts.Database.References.UserReference", b =>
@@ -317,14 +406,6 @@ namespace Shop.Core.Database.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Email")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("FirstName")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("LastName")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -387,17 +468,8 @@ namespace Shop.Core.Database.Migrations
             modelBuilder.Entity("Shop.Core.Entities.Funds.Price", b =>
                 {
                     b.HasOne("Shop.Core.Entities.Catalog.Game", null)
-                        .WithOne("Price")
-                        .HasForeignKey("Shop.Core.Entities.Funds.Price", "GameId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Shop.Core.Entities.Funds.Wallets", b =>
-                {
-                    b.HasOne("Shop.Core.Entities.Users.ShopUser", null)
-                        .WithOne()
-                        .HasForeignKey("Shop.Core.Entities.Funds.Wallets", "UserId")
+                        .WithMany("Prices")
+                        .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -427,6 +499,24 @@ namespace Shop.Core.Database.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("Shop.Core.Entities.Payments.Transactions", b =>
+                {
+                    b.HasOne("Shop.Core.Entities.Payments.Wallets", null)
+                        .WithMany("Transactions")
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Shop.Core.Entities.Payments.Wallets", b =>
+                {
+                    b.HasOne("Shop.Core.Entities.Users.ShopUser", null)
+                        .WithOne()
+                        .HasForeignKey("Shop.Core.Entities.Payments.Wallets", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Shop.Core.Entities.Review", b =>
                 {
                     b.HasOne("Shop.Core.Entities.Catalog.Game", null)
@@ -438,12 +528,16 @@ namespace Shop.Core.Database.Migrations
 
             modelBuilder.Entity("Shop.Core.Entities.Catalog.Game", b =>
                 {
-                    b.Navigation("Price")
-                        .IsRequired();
+                    b.Navigation("Prices");
 
                     b.Navigation("Reviews");
 
                     b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("Shop.Core.Entities.Payments.Wallets", b =>
+                {
+                    b.Navigation("Transactions");
                 });
 
             modelBuilder.Entity("Shop.Core.Entities.Users.ShopUser", b =>

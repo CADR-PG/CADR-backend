@@ -2,5 +2,8 @@ namespace Shop.Core.Entities.Payments;
 
 public enum TransactionTypes
 {
-	Wallet,
+	OpeningBalance,
+	TopUp,
+	Purchase,
+	Refund,
 }

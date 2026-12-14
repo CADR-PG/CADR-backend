@@ -23,4 +23,6 @@ public interface IUsersProvider
 
 	/// <summary>Users with the given ids - ids of non-existing users are skipped.</summary>
 	public Task<IReadOnlyList<UserReadModel>> GetUsers(IReadOnlyCollection<UserId> userIds, CancellationToken cancellationToken);
+
+	public Task<string?> GetLastLoginCountry(UserId userId, CancellationToken cancellationToken);
 }
