@@ -6,7 +6,6 @@ using Community.Core.Models.Friendships;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -26,10 +25,12 @@ internal readonly record struct GetBlockedUsers(
 	[FromQuery] int? PageSize = 50
 );
 
-internal sealed class GetBlockedUsersEndpoint : IEndpointV2
+internal sealed class GetBlockedUsersEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.UserBlocks, Handle)
+	public static EndpointGroup Group => EndpointGroups.UserBlocks;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<OffsetPaginated<BlockedUserReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");

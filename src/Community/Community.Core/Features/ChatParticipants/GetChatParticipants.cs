@@ -6,7 +6,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -22,10 +21,12 @@ internal readonly record struct GetChatParticipants(
 	[FromServices] AvatarUrls AvatarUrls
 );
 
-internal sealed class GetChatParticipantsEndpoint : IEndpointV2
+internal sealed class GetChatParticipantsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.ChatParticipants, Handle)
+	public static EndpointGroup Group => EndpointGroups.ChatParticipants;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<Listed<ChatParticipantReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")

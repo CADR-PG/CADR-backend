@@ -2,7 +2,6 @@ using Community.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
@@ -21,10 +20,12 @@ internal readonly record struct RemoveFriend(
 	internal sealed record Body([property: Required] UserId? FriendId);
 }
 
-internal sealed class RemoveFriendEndpoint : IEndpointV2
+internal sealed class RemoveFriendEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.Friends, "remove", Handle)
+	public static EndpointGroup Group => EndpointGroups.Friends;
+	public static string Route => "remove";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<RemoveFriend.Body>()
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()

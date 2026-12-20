@@ -17,6 +17,7 @@
     <ItemGroup>
       <ProjectReference Include="..\..\Projects\Projects.Core\Projects.Core.csproj" />
       <ProjectReference Include="..\..\Shared\Shared.csproj" />
+      <ProjectReference Include="..\..\Shared.Generators\Shared.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
       <ProjectReference Include="..\..\Users\Users.Contracts\Users.Contracts.csproj" />
     </ItemGroup>
 

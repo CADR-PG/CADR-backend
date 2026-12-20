@@ -2,7 +2,6 @@ using Community.Core.Database;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -22,10 +21,12 @@ internal readonly record struct UnblockUser(
 	internal sealed record Body([property: Required] UserId? UserId);
 }
 
-internal sealed class UnblockUserEndpoint : IEndpointV2
+internal sealed class UnblockUserEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.UserBlocks, "unblock", Handle)
+	public static EndpointGroup Group => EndpointGroups.UserBlocks;
+	public static string Route => "unblock";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<UnblockUser.Body>()
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()

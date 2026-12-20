@@ -5,7 +5,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -20,10 +19,12 @@ internal readonly record struct DeleteGroupChat(
 	[FromServices] TimeProvider TimeProvider
 );
 
-internal sealed class DeleteGroupChatEndpoint : IEndpointV2
+internal sealed class DeleteGroupChatEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.GroupChats, "{chatId:long}/delete", Handle)
+	public static EndpointGroup Group => EndpointGroups.GroupChats;
+	public static string Route => "{chatId:long}/delete";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(204)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")

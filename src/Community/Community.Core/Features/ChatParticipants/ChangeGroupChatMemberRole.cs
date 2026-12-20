@@ -5,7 +5,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -28,10 +27,12 @@ internal readonly record struct DemoteGroupChatMember(
 	[FromServices] CommunityDbContext DbContext
 );
 
-internal sealed class PromoteGroupChatMemberEndpoint : IEndpointV2
+internal sealed class PromoteGroupChatMemberEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.GroupChatParticipants, "{chatId:long}/members/{memberId:guid}/promote", Handle)
+	public static EndpointGroup Group => EndpointGroups.GroupChatParticipants;
+	public static string Route => "{chatId:long}/members/{memberId:guid}/promote";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
@@ -42,10 +43,12 @@ internal sealed class PromoteGroupChatMemberEndpoint : IEndpointV2
 		=> GroupChatMemberRoleChanger.Change(request.DbContext, request.CurrentUser, request.ChatId, request.MemberId, ChatParticipantRole.Admin, cancellationToken);
 }
 
-internal sealed class DemoteGroupChatMemberEndpoint : IEndpointV2
+internal sealed class DemoteGroupChatMemberEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.GroupChatParticipants, "{chatId:long}/members/{memberId:guid}/demote", Handle)
+	public static EndpointGroup Group => EndpointGroups.GroupChatParticipants;
+	public static string Route => "{chatId:long}/members/{memberId:guid}/demote";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`GroupChat.LastAdmin`")

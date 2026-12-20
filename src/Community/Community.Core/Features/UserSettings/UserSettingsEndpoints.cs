@@ -5,7 +5,6 @@ using Community.Core.Features.UserProfiles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -41,10 +40,12 @@ internal readonly record struct UpdateUserSettings(
 	internal sealed record Body([property: Required][property: EnumDataType(typeof(GroupInvitePolicy))] GroupInvitePolicy? GroupInvitePolicy);
 }
 
-internal sealed class GetUserSettingsEndpoint : IEndpointV2
+internal sealed class GetUserSettingsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.UserSettings, Handle)
+	public static EndpointGroup Group => EndpointGroups.UserSettings;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<UserSettingsReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
@@ -68,10 +69,12 @@ internal sealed class GetUserSettingsEndpoint : IEndpointV2
 	}
 }
 
-internal sealed class UpdateUserSettingsEndpoint : IEndpointV2
+internal sealed class UpdateUserSettingsEndpoint : IPutEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPut(EndpointGroups.UserSettings, Handle)
+	public static EndpointGroup Group => EndpointGroups.UserSettings;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<UpdateUserSettings.Body>()
 		.Produces<UserSettingsReadModel>()
 		.RequireAuthorization()

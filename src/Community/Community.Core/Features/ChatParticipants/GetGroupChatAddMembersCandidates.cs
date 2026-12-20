@@ -9,7 +9,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -28,10 +27,12 @@ internal readonly record struct GetGroupChatAddMembersCandidates(
 	[FromQuery] int? PageSize = 50
 );
 
-internal sealed class GetGroupChatAddMembersCandidatesEndpoint : IEndpointV2
+internal sealed class GetGroupChatAddMembersCandidatesEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.GroupChatParticipants, "{chatId:long}/member-candidates", Handle)
+	public static EndpointGroup Group => EndpointGroups.GroupChatParticipants;
+	public static string Route => "{chatId:long}/member-candidates";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<OffsetPaginated<UserProfileSummaryReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")

@@ -11,6 +11,7 @@ using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Shared.Endpoints;
 using Shared.Modules;
 using Shared.Services;
 using Shared.Settings;
@@ -131,7 +132,7 @@ public class CommunityModule : IModule
 	}
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
-		=> endpoints.MapEndpoints<CommunityModule>();
+		=> endpoints.MapGeneratedEndpoints();
 
 	public async ValueTask RunInDevelopmentMode(IServiceProvider services)
 	{

@@ -3,7 +3,6 @@ using Community.Core.Database.Extensions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
@@ -16,10 +15,12 @@ internal readonly record struct DeclineFriendRequest(
 	[FromServices] CommunityDbContext DbContext
 );
 
-internal sealed class DeclineFriendRequestEndpoint : IEndpointV2
+internal sealed class DeclineFriendRequestEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.FriendRequests, "{friendRequestId:guid}/decline", Handle)
+	public static EndpointGroup Group => EndpointGroups.FriendRequests;
+	public static string Route => "{friendRequestId:guid}/decline";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(204)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");

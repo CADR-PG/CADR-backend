@@ -6,7 +6,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -26,10 +25,12 @@ internal readonly record struct GetPinnedMessages(
 	[FromQuery] int? PageSize = 50
 );
 
-internal sealed class GetPinnedMessagesEndpoint : IEndpointV2
+internal sealed class GetPinnedMessagesEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.ChatMessages, "pinned-messages", Handle)
+	public static EndpointGroup Group => EndpointGroups.ChatMessages;
+	public static string Route => "pinned-messages";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<CursorPaginated<ChatMessagePinReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(400, "`Messages.InvalidCursor`")

@@ -9,6 +9,8 @@
     <Project Path="src/FunctionsWorker/FunctionsWorker.csproj" />
     <Project Path="src/MessageBroker/MessageBroker.csproj" />
     <Project Path="src/Shared/Shared.csproj" />
+    <Project Path="src/Shared.Generators/Shared.Generators.csproj" />
+    <Project Path="src/Shared.Generators.Tests/Shared.Generators.Tests.csproj" />
   </Folder>
   <Folder Name="/src/Community/">
     <Project Path="src/Community/Community.Contracts/Community.Contracts.csproj" />

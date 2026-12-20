@@ -6,7 +6,6 @@ using Community.Core.Models.Friendships;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -26,10 +25,12 @@ internal readonly record struct GetOutgoingFriendRequests(
 	[FromQuery] int? PageSize = 50
 );
 
-internal sealed class GetOutgoingFriendRequestsEndpoint : IEndpointV2
+internal sealed class GetOutgoingFriendRequestsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.FriendRequests, "outgoing", Handle)
+	public static EndpointGroup Group => EndpointGroups.FriendRequests;
+	public static string Route => "outgoing";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<OffsetPaginated<OutgoingFriendRequestReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");

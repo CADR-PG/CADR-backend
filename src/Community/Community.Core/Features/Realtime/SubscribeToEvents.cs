@@ -3,7 +3,6 @@ using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -19,10 +18,12 @@ internal readonly record struct SubscribeToEvents(
 	[FromServices] IOptions<RealtimeSettings> Settings
 );
 
-internal sealed class SubscribeToEventsEndpoint : IEndpointV2
+internal sealed class SubscribeToEventsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.Realtime, Handle)
+	public static EndpointGroup Group => EndpointGroups.Realtime;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.WithDescription("""
 						 Server-Sent Events stream of the current user (`EventSource` with `withCredentials: true`).
 						 (Re)load the state through the REST API after the `ready` event - events missed while disconnected are not replayed.

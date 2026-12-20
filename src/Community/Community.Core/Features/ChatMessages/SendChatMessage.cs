@@ -9,7 +9,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -39,10 +38,12 @@ internal readonly record struct SendChatMessage(
 	);
 }
 
-internal sealed class SendChatMessageEndpoint : IEndpointV2
+internal sealed class SendChatMessageEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.ChatMessages, "send-message", Handle)
+	public static EndpointGroup Group => EndpointGroups.ChatMessages;
+	public static string Route => "send-message";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<SendChatMessage.Body>()
 		.Produces<ChatMessageReadModel>(StatusCodes.Status201Created)
 		.Produces<ChatMessageReadModel>()

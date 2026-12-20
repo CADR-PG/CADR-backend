@@ -7,7 +7,6 @@ using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -32,10 +31,12 @@ internal readonly record struct GetOrStartDirectChat(
 	internal sealed record Body([property: Required] UserId? UserId);
 }
 
-internal sealed class GetOrStartDirectChatEndpoint : IEndpointV2
+internal sealed class GetOrStartDirectChatEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.DirectChats, Handle)
+	public static EndpointGroup Group => EndpointGroups.DirectChats;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<GetOrStartDirectChat.Body>()
 		.Produces<ChatReadModel>()
 		.Produces<ChatReadModel>(StatusCodes.Status201Created)

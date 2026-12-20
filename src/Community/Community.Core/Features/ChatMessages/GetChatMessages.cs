@@ -7,7 +7,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -32,10 +31,12 @@ internal sealed record GetChatMessagesResponse(
 	IReadOnlyList<UserProfileSummaryReadModel> Senders
 );
 
-internal sealed class GetChatMessagesEndpoint : IEndpointV2
+internal sealed class GetChatMessagesEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.ChatMessages, "messages", Handle)
+	public static EndpointGroup Group => EndpointGroups.ChatMessages;
+	public static string Route => "messages";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<GetChatMessagesResponse>()
 		.RequireAuthorization()
 		.ProducesError(400, "`Messages.InvalidCursor`")

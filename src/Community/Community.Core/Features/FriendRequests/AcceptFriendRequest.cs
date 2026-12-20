@@ -6,7 +6,6 @@ using Community.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -22,10 +21,12 @@ internal readonly record struct AcceptFriendRequest(
 	[FromServices] AvatarUrls AvatarUrls
 );
 
-internal sealed class AcceptFriendRequestEndpoint : IEndpointV2
+internal sealed class AcceptFriendRequestEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.FriendRequests, "{friendRequestId:guid}/accept", Handle)
+	public static EndpointGroup Group => EndpointGroups.FriendRequests;
+	public static string Route => "{friendRequestId:guid}/accept";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<FriendReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")

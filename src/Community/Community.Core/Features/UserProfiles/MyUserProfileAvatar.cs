@@ -5,7 +5,6 @@ using Community.Core.Entities.UserProfiles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -31,13 +30,15 @@ internal readonly record struct RemoveMyUserProfileAvatar(
 	[FromServices] TimeProvider TimeProvider
 );
 
-internal sealed class ChangeMyUserProfileAvatarEndpoint : IEndpointV2
+internal sealed class ChangeMyUserProfileAvatarEndpoint : IPutEndpoint
 {
 	/// <summary>The file and the multipart overhead - larger requests are rejected before the file is read.</summary>
 	private const long MaxRequestSize = AvatarImage.MaxFileSize + 64 * 1024;
 
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPut(EndpointGroups.MyUserProfile, "avatar", Handle)
+	public static EndpointGroup Group => EndpointGroups.MyUserProfile;
+	public static string Route => "avatar";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.WithDescription($"""
 			Uploads a JPEG, PNG or WebP image (multipart/form-data field `file`, at most 5 MB and {AvatarImage.MaxSourceDimension} × {AvatarImage.MaxSourceDimension} px)
 			as the avatar - its center square is stored as a {AvatarImage.Size} × {AvatarImage.Size} px WebP image without metadata.
@@ -99,10 +100,12 @@ internal sealed class ChangeMyUserProfileAvatarEndpoint : IEndpointV2
 	}
 }
 
-internal sealed class RemoveMyUserProfileAvatarEndpoint : IEndpointV2
+internal sealed class RemoveMyUserProfileAvatarEndpoint : IDeleteEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapDelete(EndpointGroups.MyUserProfile, "avatar", Handle)
+	public static EndpointGroup Group => EndpointGroups.MyUserProfile;
+	public static string Route => "avatar";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<MyUserProfileReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")

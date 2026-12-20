@@ -59,6 +59,21 @@ public static class Extensions
 				await handler.Handle(query, cancellationToken))
 			.WithSummary(typeof(TRequest).Name);
 
+	public static void MapEndpoint<TEndpoint, TRequest>(this IEndpointRouteBuilder endpoints,
+		Func<TRequest, CancellationToken, Task<IResult>> handler)
+		where TEndpoint : IEndpointV2
+		where TRequest : struct
+	{
+		var group = TEndpoint.Group;
+		var route = TEndpoint.Route;
+		var pattern = route.Length == 0 ? group.Prefix : $"{group.Prefix}/{route}";
+		var endpoint = endpoints.MapMethods(pattern, [TEndpoint.Method], handler)
+			.WithTags(group.Tag)
+			.WithSummary(typeof(TRequest).Name);
+
+		TEndpoint.Configure(endpoint);
+	}
+
 	public static IEndpointRouteBuilder Map<TEndpoint>(this IEndpointRouteBuilder endpoints)
 		where TEndpoint : IEndpoint
 	{

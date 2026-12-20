@@ -6,7 +6,6 @@ using Community.Core.Entities.UserProfiles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -98,10 +97,12 @@ internal readonly record struct UpdateMyUserProfile(
 	);
 }
 
-internal sealed class GetMyUserProfileEndpoint : IEndpointV2
+internal sealed class GetMyUserProfileEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.MyUserProfile, Handle)
+	public static EndpointGroup Group => EndpointGroups.MyUserProfile;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<MyUserProfileReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
@@ -129,10 +130,12 @@ internal sealed class GetMyUserProfileEndpoint : IEndpointV2
 	}
 }
 
-internal sealed class UpdateMyUserProfileEndpoint : IEndpointV2
+internal sealed class UpdateMyUserProfileEndpoint : IPutEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPut(EndpointGroups.MyUserProfile, Handle)
+	public static EndpointGroup Group => EndpointGroups.MyUserProfile;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<UpdateMyUserProfile.Body>()
 		.Produces<MyUserProfileReadModel>()
 		.RequireAuthorization()

@@ -6,7 +6,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -26,10 +25,12 @@ internal readonly record struct RenameGroupChat(
 	internal sealed record Body([property: Required][property: MaxLength(ChatConfiguration.MaxNameLength)] string Name);
 }
 
-internal sealed class RenameGroupChatEndpoint : IEndpointV2
+internal sealed class RenameGroupChatEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.GroupChats, "{chatId:long}/rename", Handle)
+	public static EndpointGroup Group => EndpointGroups.GroupChats;
+	public static string Route => "{chatId:long}/rename";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<RenameGroupChat.Body>()
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()

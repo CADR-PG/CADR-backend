@@ -6,7 +6,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -25,10 +24,12 @@ internal readonly record struct PinChatMessage(
 	[FromServices] ChatRealtimeNotifier RealtimeNotifier
 );
 
-internal sealed class PinChatMessageEndpoint : IEndpointV2
+internal sealed class PinChatMessageEndpoint : IPutEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPut(EndpointGroups.ChatMessages, "pins/{messageId:long}", Handle)
+	public static EndpointGroup Group => EndpointGroups.ChatMessages;
+	public static string Route => "pins/{messageId:long}";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`PinChatMessage.InvalidMessage`")

@@ -7,7 +7,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Shared.Endpoints;
@@ -25,10 +24,12 @@ internal readonly record struct UnpinChatMessage(
 	[FromServices] ChatRealtimeNotifier RealtimeNotifier
 );
 
-internal sealed class UnpinChatMessageEndpoint : IEndpointV2
+internal sealed class UnpinChatMessageEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.ChatMessages, "pinned-messages/{messageId:long}/unpin", Handle)
+	public static EndpointGroup Group => EndpointGroups.ChatMessages;
+	public static string Route => "pinned-messages/{messageId:long}/unpin";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")

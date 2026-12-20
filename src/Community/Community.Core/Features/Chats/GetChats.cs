@@ -5,7 +5,6 @@ using Community.Core.Models.Chats;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -23,10 +22,12 @@ internal readonly record struct GetPaginatedChats(
 	[FromQuery] int? PageSize = 50
 );
 
-internal sealed class GetPaginatedChatsEndpoint : IEndpointV2
+internal sealed class GetPaginatedChatsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.Chats, Handle)
+	public static EndpointGroup Group => EndpointGroups.Chats;
+	public static string Route => string.Empty;
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<OffsetPaginated<ChatReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");

@@ -6,7 +6,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -28,10 +27,12 @@ internal readonly record struct MarkChatAsRead(
 	internal sealed record Body([property: Required] ChatMessageId? MessageId);
 }
 
-internal sealed class MarkChatAsReadEndpoint : IEndpointV2
+internal sealed class MarkChatAsReadEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.Chats, "{chatId:long}/read", Handle)
+	public static EndpointGroup Group => EndpointGroups.Chats;
+	public static string Route => "{chatId:long}/read";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<MarkChatAsRead.Body>()
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()

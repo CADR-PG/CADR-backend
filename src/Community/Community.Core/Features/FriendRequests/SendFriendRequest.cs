@@ -7,7 +7,6 @@ using Community.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -30,10 +29,12 @@ internal readonly record struct SendFriendRequest(
 	internal sealed record Body([property: Required] UserId? ReceiverId);
 }
 
-internal sealed class SendFriendRequestEndpoint : IEndpointV2
+internal sealed class SendFriendRequestEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.FriendRequests, "send", Handle)
+	public static EndpointGroup Group => EndpointGroups.FriendRequests;
+	public static string Route => "send";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<SendFriendRequest.Body>()
 		.Produces<OutgoingFriendRequestReadModel>()
 		.RequireAuthorization()

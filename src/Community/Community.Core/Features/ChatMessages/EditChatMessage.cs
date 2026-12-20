@@ -9,7 +9,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -33,10 +32,12 @@ internal readonly record struct EditChatMessage(
 	internal sealed record Body([property: Required][property: MaxLength(ChatMessageConfiguration.MaxContentLength)] string Content);
 }
 
-internal sealed class EditChatMessageEndpoint : IEndpointV2
+internal sealed class EditChatMessageEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.ChatMessages, "messages/{messageId:long}/edit", Handle)
+	public static EndpointGroup Group => EndpointGroups.ChatMessages;
+	public static string Route => "messages/{messageId:long}/edit";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<EditChatMessage.Body>()
 		.Produces<ChatMessageReadModel>()
 		.RequireAuthorization()

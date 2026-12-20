@@ -5,7 +5,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -20,10 +19,12 @@ internal readonly record struct LeaveGroupChat(
 	[FromServices] TimeProvider TimeProvider
 );
 
-internal sealed class LeaveGroupChatEndpoint : IEndpointV2
+internal sealed class LeaveGroupChatEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.GroupChatParticipants, "{chatId:long}/leave", Handle)
+	public static EndpointGroup Group => EndpointGroups.GroupChatParticipants;
+	public static string Route => "{chatId:long}/leave";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")

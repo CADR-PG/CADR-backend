@@ -7,7 +7,6 @@ using Community.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -30,10 +29,12 @@ internal readonly record struct BlockUser(
 	internal sealed record Body([property: Required] UserId? UserId);
 }
 
-internal sealed class BlockUserEndpoint : IEndpointV2
+internal sealed class BlockUserEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost(EndpointGroups.UserBlocks, "block", Handle)
+	public static EndpointGroup Group => EndpointGroups.UserBlocks;
+	public static string Route => "block";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddDataAnnotationsValidation<BlockUser.Body>()
 		.Produces<BlockedUserReadModel>()
 		.RequireAuthorization()

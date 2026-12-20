@@ -5,7 +5,6 @@ using Community.Core.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -20,10 +19,12 @@ internal readonly record struct GetChatReadStates(
 	[FromServices] CommunityDbContext DbContext
 );
 
-internal sealed class GetChatReadStatesEndpoint : IEndpointV2
+internal sealed class GetChatReadStatesEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet(EndpointGroups.Chats, "{chatId:long}/read-states", Handle)
+	public static EndpointGroup Group => EndpointGroups.Chats;
+	public static string Route => "{chatId:long}/read-states";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<Listed<ChatParticipantReadStateReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
