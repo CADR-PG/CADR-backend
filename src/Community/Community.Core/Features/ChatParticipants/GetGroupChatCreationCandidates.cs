@@ -15,30 +15,26 @@ using Shared.Services;
 
 namespace Community.Core.Features.ChatParticipants;
 
-internal record struct GetGroupChatCreationCandidates(
+internal readonly record struct GetGroupChatCreationCandidates(
 	CurrentUser CurrentUser,
 	[FromQuery] string? SearchPhrase,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? PageNumber = 1,
 	[FromQuery] int? PageSize = 50
-) : IHttpRequest;
+);
 
-internal sealed class GetGroupChatCreationCandidatesEndpoint() : IEndpoint
+internal sealed class GetGroupChatCreationCandidatesEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetGroupChatCreationCandidates, GetGroupChatCreationCandidatesHandler>("group-chats/member-candidates")
+		.MapGet(EndpointGroups.GroupChatParticipants, "member-candidates", Handle)
 		.Produces<OffsetPaginated<UserProfileSummaryReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class GetGroupChatCreationCandidatesHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetGroupChatCreationCandidates>
-{
-	public async Task<IResult> Handle(GetGroupChatCreationCandidates request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetGroupChatCreationCandidates request, CancellationToken cancellationToken)
 	{
-		var (currentUser, searchPhrase, pageNumber, pageSize) = request;
+		var (currentUser, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
 		var baseDbQuery = dbContext.UserProfiles
 			.AsNoTracking()

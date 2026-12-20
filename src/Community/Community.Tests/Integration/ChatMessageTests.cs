@@ -33,7 +33,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 
 		Assert.Equal("hello", message.Content);
 		Assert.Equal(ChatMessageType.User, message.Type);
-		var readStates = ResultAssert.Ok<Listed<ChatParticipantReadStateReadModel>>(await Host.Send(new GetChatReadStates(As(_bob), _chat)));
+		var readStates = ResultAssert.Ok<Listed<ChatParticipantReadStateReadModel>>(await Host.Send(s => new GetChatReadStates(As(_bob), _chat, s.DbContext)));
 		Assert.Equal(message.Id, readStates.Items.Single(state => state.ParticipantId == _alice).LastReadMessageId);
 		Assert.Null(readStates.Items.Single(state => state.ParticipantId == _bob).LastReadMessageId);
 	}
@@ -43,7 +43,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 	{
 		await GivenDirectChat();
 
-		var result = await Host.Send(new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(Guid.NewGuid(), "   ", null)));
+		var result = await Host.Send(s => new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(Guid.NewGuid(), "   ", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "Message.EmptyContent", 400);
 	}
@@ -53,7 +53,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 	{
 		await GivenDirectChat();
 
-		var result = await Host.Send(new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(Guid.Empty, "hi", null)));
+		var result = await Host.Send(s => new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(Guid.Empty, "hi", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "Message.InvalidClientMessageId", 400);
 	}
@@ -64,10 +64,10 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		await GivenDirectChat();
 		var clientMessageId = Guid.NewGuid();
 		var first = ResultAssert.Created<ChatMessageReadModel>(
-			await Host.Send(new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(clientMessageId, "hi", null))));
+			await Host.Send(s => new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(clientMessageId, "hi", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		var retry = ResultAssert.Ok<ChatMessageReadModel>(
-			await Host.Send(new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(clientMessageId, "hi (retry)", null))));
+			await Host.Send(s => new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(clientMessageId, "hi (retry)", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.Equal(first.Id, retry.Id);
 		Assert.Equal("hi", retry.Content);
@@ -81,9 +81,9 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		var clientMessageId = Guid.NewGuid();
 
 		var fromAlice = ResultAssert.Created<ChatMessageReadModel>(
-			await Host.Send(new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(clientMessageId, "a", null))));
+			await Host.Send(s => new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(clientMessageId, "a", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 		var fromBob = ResultAssert.Created<ChatMessageReadModel>(
-			await Host.Send(new SendChatMessage(As(_bob), _chat, new SendChatMessage.Body(clientMessageId, "b", null))));
+			await Host.Send(s => new SendChatMessage(As(_bob), _chat, new SendChatMessage.Body(clientMessageId, "b", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.NotEqual(fromAlice.Id, fromBob.Id);
 	}
@@ -110,7 +110,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		var otherChat = await StartDirectChat(_alice, carol);
 		var foreignMessage = await SendMessage(_alice, otherChat);
 
-		var result = await Host.Send(new SendChatMessage(As(_bob), _chat, new SendChatMessage.Body(Guid.NewGuid(), "re", foreignMessage.Id)));
+		var result = await Host.Send(s => new SendChatMessage(As(_bob), _chat, new SendChatMessage.Body(Guid.NewGuid(), "re", foreignMessage.Id), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "Message.InvalidReply", 400);
 	}
@@ -120,9 +120,9 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 	{
 		await GivenDirectChat();
 		var original = await SendMessage(_alice, _chat);
-		ResultAssert.NoContent(await Host.Send(new DeleteChatMessage(As(_alice), _chat, original.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new DeleteChatMessage(As(_alice), _chat, original.Id, s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
 
-		var result = await Host.Send(new SendChatMessage(As(_bob), _chat, new SendChatMessage.Body(Guid.NewGuid(), "re", original.Id)));
+		var result = await Host.Send(s => new SendChatMessage(As(_bob), _chat, new SendChatMessage.Body(Guid.NewGuid(), "re", original.Id), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "Message.InvalidReply", 400);
 	}
@@ -135,7 +135,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		Host.Clock.Advance(TimeSpan.FromMinutes(1));
 
 		var edited = ResultAssert.Ok<ChatMessageReadModel>(
-			await Host.Send(new EditChatMessage(As(_alice), _chat, message.Id, new EditChatMessage.Body("  fixed "))));
+			await Host.Send(s => new EditChatMessage(As(_alice), _chat, message.Id, new EditChatMessage.Body("  fixed "), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.Equal("fixed", edited.Content);
 		Assert.Equal(Host.Clock.GetUtcNow(), edited.EditedAt);
@@ -147,7 +147,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		await GivenDirectChat();
 		var message = await SendMessage(_alice, _chat, "original");
 
-		var result = await Host.Send(new EditChatMessage(As(_bob), _chat, message.Id, new EditChatMessage.Body("hacked")));
+		var result = await Host.Send(s => new EditChatMessage(As(_bob), _chat, message.Id, new EditChatMessage.Body("hacked"), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "ChatMessage.NotFound", 404);
 		Assert.Equal("original", await Host.Query(db => db.ChatMessages.Where(m => m.Id == message.Id).Select(m => m.Content).SingleAsync()));
@@ -159,7 +159,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		await GivenDirectChat();
 		var message = await SendMessage(_alice, _chat);
 
-		ResultAssert.Error(await Host.Send(new DeleteChatMessage(As(_bob), _chat, message.Id)), "ChatMessage.Forbidden", 403);
+		ResultAssert.Error(await Host.Send(s => new DeleteChatMessage(As(_bob), _chat, message.Id, s.DbContext, s.TimeProvider, s.RealtimeNotifier)), "ChatMessage.Forbidden", 403);
 	}
 
 	[Fact]
@@ -167,17 +167,17 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 	{
 		await GivenDirectChat();
 		var message = await SendMessage(_alice, _chat);
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(_bob), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(_bob), _chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
 
-		ResultAssert.NoContent(await Host.Send(new DeleteChatMessage(As(_alice), _chat, message.Id)));
-		ResultAssert.NoContent(await Host.Send(new DeleteChatMessage(As(_alice), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new DeleteChatMessage(As(_alice), _chat, message.Id, s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
+		ResultAssert.NoContent(await Host.Send(s => new DeleteChatMessage(As(_alice), _chat, message.Id, s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
 
 		var stored = await Host.Query(db => db.ChatMessages.AsNoTracking().SingleAsync(m => m.Id == message.Id));
 		Assert.NotNull(stored.DeletedAt);
 		Assert.Equal(_alice, stored.DeletedById);
 		Assert.False(await Host.Query(db => db.ChatMessagePins.AnyAsync(p => p.MessageId == message.Id)));
 		ResultAssert.Error(
-			await Host.Send(new EditChatMessage(As(_alice), _chat, message.Id, new EditChatMessage.Body("zombie"))),
+			await Host.Send(s => new EditChatMessage(As(_alice), _chat, message.Id, new EditChatMessage.Body("zombie"), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)),
 			"ChatMessage.NotFound", 404);
 	}
 
@@ -187,10 +187,10 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		await GivenDirectChat();
 		var message = await SendMessage(_alice, _chat);
 
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(_bob), _chat, message.Id)));
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(_bob), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(_bob), _chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(_bob), _chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
 
-		var pins = ResultAssert.Ok<CursorPaginated<ChatMessagePinReadModel>>(await Host.Send(new GetPinnedMessages(As(_alice), _chat, null, null, null)));
+		var pins = ResultAssert.Ok<CursorPaginated<ChatMessagePinReadModel>>(await Host.Send(s => new GetPinnedMessages(As(_alice), _chat, null, null, null, s.DbContext, s.AvatarUrls)));
 		var pin = Assert.Single(pins.Items);
 		Assert.Equal(message.Id, pin.Message.Id);
 		Assert.Equal(_bob, pin.PinnedBy);
@@ -205,14 +205,14 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 	{
 		await GivenDirectChat();
 		var message = await SendMessage(_alice, _chat);
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(_alice), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(_alice), _chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
 		var eventId = await Host.Query(db => db.ChatMessages.Where(m => m.ChatId == _chat && m.Type == ChatMessageType.Event).Select(m => m.Id).SingleAsync());
 
-		ResultAssert.Error(await Host.Send(new PinChatMessage(As(_alice), _chat, eventId)), "PinChatMessage.InvalidMessage", 400);
+		ResultAssert.Error(await Host.Send(s => new PinChatMessage(As(_alice), _chat, eventId, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)), "PinChatMessage.InvalidMessage", 400);
 		ResultAssert.Error(
-			await Host.Send(new EditChatMessage(As(_alice), _chat, eventId, new EditChatMessage.Body("x"))),
+			await Host.Send(s => new EditChatMessage(As(_alice), _chat, eventId, new EditChatMessage.Body("x"), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)),
 			"ChatMessage.Invalid", 400);
-		ResultAssert.Error(await Host.Send(new DeleteChatMessage(As(_alice), _chat, eventId)), "ChatMessage.Invalid", 400);
+		ResultAssert.Error(await Host.Send(s => new DeleteChatMessage(As(_alice), _chat, eventId, s.DbContext, s.TimeProvider, s.RealtimeNotifier)), "ChatMessage.Invalid", 400);
 	}
 
 	[Fact]
@@ -220,11 +220,11 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 	{
 		await GivenDirectChat();
 		var message = await SendMessage(_alice, _chat);
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(_alice), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(_alice), _chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
 
-		ResultAssert.NoContent(await Host.Send(new UnpinChatMessage(As(_bob), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new UnpinChatMessage(As(_bob), _chat, message.Id, s.DbContext, s.RealtimeNotifier)));
 
-		var pins = ResultAssert.Ok<CursorPaginated<ChatMessagePinReadModel>>(await Host.Send(new GetPinnedMessages(As(_alice), _chat, null, null, null)));
+		var pins = ResultAssert.Ok<CursorPaginated<ChatMessagePinReadModel>>(await Host.Send(s => new GetPinnedMessages(As(_alice), _chat, null, null, null, s.DbContext, s.AvatarUrls)));
 		Assert.Empty(pins.Items);
 	}
 
@@ -235,10 +235,10 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		var first = await SendMessage(_alice, _chat, "1");
 		var second = await SendMessage(_alice, _chat, "2");
 
-		ResultAssert.NoContent(await Host.Send(new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(second.Id))));
-		ResultAssert.NoContent(await Host.Send(new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(first.Id))));
+		ResultAssert.NoContent(await Host.Send(s => new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(second.Id), s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
+		ResultAssert.NoContent(await Host.Send(s => new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(first.Id), s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
 
-		var chat = ResultAssert.Ok<ChatReadModel>(await Host.Send(new GetChatById(As(_bob), _chat)));
+		var chat = ResultAssert.Ok<ChatReadModel>(await Host.Send(s => new GetChatById(As(_bob), _chat, s.DbContext, s.AvatarUrls)));
 		Assert.Equal(second.Id, chat.LastReadMessageId);
 		Assert.Equal(0, chat.UnreadMessagesCount);
 	}
@@ -251,10 +251,10 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		await SendMessage(_alice, _chat, "2");
 		await SendMessage(_alice, _chat, "3");
 
-		ResultAssert.NoContent(await Host.Send(new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(first.Id))));
+		ResultAssert.NoContent(await Host.Send(s => new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(first.Id), s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
 
-		Assert.Equal(2, ResultAssert.Ok<ChatReadModel>(await Host.Send(new GetChatById(As(_bob), _chat))).UnreadMessagesCount);
-		Assert.Equal(0, ResultAssert.Ok<ChatReadModel>(await Host.Send(new GetChatById(As(_alice), _chat))).UnreadMessagesCount);
+		Assert.Equal(2, ResultAssert.Ok<ChatReadModel>(await Host.Send(s => new GetChatById(As(_bob), _chat, s.DbContext, s.AvatarUrls))).UnreadMessagesCount);
+		Assert.Equal(0, ResultAssert.Ok<ChatReadModel>(await Host.Send(s => new GetChatById(As(_alice), _chat, s.DbContext, s.AvatarUrls))).UnreadMessagesCount);
 	}
 
 	[Fact]
@@ -266,7 +266,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		var otherChat = await StartDirectChat(_alice, carol);
 		var foreignMessage = await SendMessage(carol, otherChat);
 
-		var result = await Host.Send(new MarkChatAsRead(As(_alice), _chat, new MarkChatAsRead.Body(foreignMessage.Id)));
+		var result = await Host.Send(s => new MarkChatAsRead(As(_alice), _chat, new MarkChatAsRead.Body(foreignMessage.Id), s.DbContext, s.TimeProvider, s.RealtimeNotifier));
 
 		ResultAssert.Error(result, "ChatMessage.NotFound", 404);
 	}
@@ -280,7 +280,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 			sent.Add(await SendMessage(_alice, _chat, $"m{i}"));
 
 		var page = ResultAssert.Ok<GetChatMessagesResponse>(
-			await Host.Send(new GetChatMessages(As(_bob), _chat, null, null, sent[3].Id, null, 2)));
+			await Host.Send(s => new GetChatMessages(As(_bob), _chat, null, null, sent[3].Id, null, s.DbContext, s.AvatarUrls, 2)));
 
 		Assert.Equal([sent[2].Id, sent[1].Id], page.Messages.Select(m => m.Id).OrderByDescending(id => id.Value));
 	}
@@ -292,7 +292,7 @@ public sealed class ChatMessageTests(PostgresFixture postgres) : IntegrationTest
 		await SendMessage(_alice, _chat, "Buy MILK please");
 		await SendMessage(_alice, _chat, "something else");
 
-		var page = ResultAssert.Ok<GetChatMessagesResponse>(await Host.Send(new GetChatMessages(As(_bob), _chat, "milk", null, null, null)));
+		var page = ResultAssert.Ok<GetChatMessagesResponse>(await Host.Send(s => new GetChatMessages(As(_bob), _chat, "milk", null, null, null, s.DbContext, s.AvatarUrls)));
 
 		Assert.Equal(["Buy MILK please"], page.Messages.Select(m => m.Content));
 	}

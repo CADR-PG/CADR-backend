@@ -15,29 +15,25 @@ using Shared.Services;
 
 namespace Community.Core.Features.ChatParticipants;
 
-internal record struct GetChatParticipants(
+internal readonly record struct GetChatParticipants(
 	CurrentUser CurrentUser,
-	[FromRoute] ChatId ChatId
-) : IHttpRequest;
+	[FromRoute] ChatId ChatId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls
+);
 
-internal sealed class GetChatParticipantsEndpoint() : IEndpoint
+internal sealed class GetChatParticipantsEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetChatParticipants, GetChatParticipantsHandler>("chats/{chatId:long}/members")
+		.MapGet(EndpointGroups.ChatParticipants, Handle)
 		.Produces<Listed<ChatParticipantReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`Chat.NotFound`");
-}
 
-internal sealed class GetChatParticipantsHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetChatParticipants>
-{
-	public async Task<IResult> Handle(GetChatParticipants request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetChatParticipants request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId) = request;
+		var (currentUser, chatId, dbContext, avatarUrls) = request;
 
 		var isParticipant = await dbContext.ChatParticipants
 			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))

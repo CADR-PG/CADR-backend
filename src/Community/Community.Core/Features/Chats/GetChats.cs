@@ -14,30 +14,26 @@ using Shared.Services;
 
 namespace Community.Core.Features.Chats;
 
-internal record struct GetPaginatedChats(
+internal readonly record struct GetPaginatedChats(
 	CurrentUser CurrentUser,
 	[FromQuery] string? SearchPhrase,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? PageNumber = 1,
 	[FromQuery] int? PageSize = 50
-) : IHttpRequest;
+);
 
-internal sealed class GetPaginatedChatsEndpoint() : IEndpoint
+internal sealed class GetPaginatedChatsEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetPaginatedChats, GetPaginatedChatsHandler>("chats")
+		.MapGet(EndpointGroups.Chats, Handle)
 		.Produces<OffsetPaginated<ChatReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class GetPaginatedChatsHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetPaginatedChats>
-{
-	public async Task<IResult> Handle(GetPaginatedChats request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetPaginatedChats request, CancellationToken cancellationToken)
 	{
-		var (currentUser, searchPhrase, pageNumber, pageSize) = request;
+		var (currentUser, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
 		var baseDbQuery = dbContext.Chats
 			.AsNoTracking()

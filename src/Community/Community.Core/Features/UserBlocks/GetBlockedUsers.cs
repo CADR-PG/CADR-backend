@@ -16,31 +16,27 @@ using Shared.ValueObjects;
 
 namespace Community.Core.Features.UserBlocks;
 
-internal record struct GetBlockedUsers(
+internal readonly record struct GetBlockedUsers(
 	CurrentUser CurrentUser,
 	[FromQuery] UserId? BlockedId,
 	[FromQuery] string? SearchPhrase,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? PageNumber = 1,
 	[FromQuery] int? PageSize = 50
-) : IHttpRequest;
+);
 
-internal sealed class GetBlockedUsersEndpoint : IEndpoint
+internal sealed class GetBlockedUsersEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetBlockedUsers, GetBlockedUsersHandler>("blocked-users")
+		.MapGet(EndpointGroups.UserBlocks, Handle)
 		.Produces<OffsetPaginated<BlockedUserReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class GetBlockedUsersHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetBlockedUsers>
-{
-	public async Task<IResult> Handle(GetBlockedUsers request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetBlockedUsers request, CancellationToken cancellationToken)
 	{
-		var (currentUser, blockedId, searchPhrase, pageNumber, pageSize) = request;
+		var (currentUser, blockedId, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
 		var baseDbQuery = dbContext.UserBlocks
 			.AsNoTracking()

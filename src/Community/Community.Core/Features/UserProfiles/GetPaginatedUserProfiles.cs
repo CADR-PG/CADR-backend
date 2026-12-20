@@ -14,30 +14,26 @@ using Shared.Services;
 
 namespace Community.Core.Features.UserProfiles;
 
-internal record struct GetPaginatedUserProfiles(
+internal readonly record struct GetPaginatedUserProfiles(
 	CurrentUser CurrentUser,
 	[FromQuery] string? SearchPhrase,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? PageNumber = 1,
 	[FromQuery] int? PageSize = 50
-) : IHttpRequest;
+);
 
-internal sealed class GetPaginatedUserProfilesEndpoint : IEndpoint
+internal sealed class GetPaginatedUserProfilesEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetPaginatedUserProfiles, GetPaginatedUserProfilesHandler>("user-profiles")
+		.MapGet(EndpointGroups.UserProfiles, Handle)
 		.Produces<OffsetPaginated<UserProfileSummaryReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class GetPaginatedUserProfilesHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetPaginatedUserProfiles>
-{
-	public async Task<IResult> Handle(GetPaginatedUserProfiles request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetPaginatedUserProfiles request, CancellationToken cancellationToken)
 	{
-		var (currentUser, searchPhrase, pageNumber, pageSize) = request;
+		var (currentUser, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
 		var baseDbQuery = dbContext.UserProfiles
 			.AsNoTracking()

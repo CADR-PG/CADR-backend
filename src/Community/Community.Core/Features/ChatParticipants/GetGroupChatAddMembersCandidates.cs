@@ -18,33 +18,29 @@ using Shared.Services;
 
 namespace Community.Core.Features.ChatParticipants;
 
-internal record struct GetGroupChatAddMembersCandidates(
+internal readonly record struct GetGroupChatAddMembersCandidates(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
 	[FromQuery] string? SearchPhrase,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? PageNumber = 1,
 	[FromQuery] int? PageSize = 50
-) : IHttpRequest;
+);
 
-internal sealed class GetGroupChatAddMembersCandidatesEndpoint() : IEndpoint
+internal sealed class GetGroupChatAddMembersCandidatesEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetGroupChatAddMembersCandidates, GetGroupChatAddMembersCandidatesHandler>("group-chats/{chatId:long}/member-candidates")
+		.MapGet(EndpointGroups.GroupChatParticipants, "{chatId:long}/member-candidates", Handle)
 		.Produces<OffsetPaginated<UserProfileSummaryReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`GroupChat.Forbidden`")
 		.ProducesError(404, "`GroupChat.NotFound`");
-}
 
-internal sealed class GetGroupChatAddMembersCandidatesHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetGroupChatAddMembersCandidates>
-{
-	public async Task<IResult> Handle(GetGroupChatAddMembersCandidates request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetGroupChatAddMembersCandidates request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, searchPhrase, pageNumber, pageSize) = request;
+		var (currentUser, chatId, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
 		var currentMemberRole = await dbContext.ChatParticipants
 			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))

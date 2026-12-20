@@ -22,7 +22,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var member = await Host.CreateUser("Member");
 
 		var chat = ResultAssert.Created<ChatReadModel>(
-			await Host.Send(new CreateGroupChat(As(owner), new CreateGroupChat.Body("  Team ", [member, member, owner]))));
+			await Host.Send(s => new CreateGroupChat(As(owner), new CreateGroupChat.Body("  Team ", [member, member, owner]), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.Equal("Team", chat.Name);
 		Assert.Equal(ChatType.Group, chat.Type);
@@ -35,16 +35,16 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 	{
 		var owner = await Host.CreateUser("Owner");
 
-		ResultAssert.Error(await Host.Send(new CreateGroupChat(As(owner), new CreateGroupChat.Body("   ", null))), "GroupChat.InvalidName", 400);
+		ResultAssert.Error(await Host.Send(s => new CreateGroupChat(As(owner), new CreateGroupChat.Body("   ", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)), "GroupChat.InvalidName", 400);
 	}
 
 	[Fact]
 	public async Task CreatingGroupOverMemberLimitIsRejected()
 	{
 		var owner = await Host.CreateUser("Owner");
-		var members = Enumerable.Range(0, CreateGroupChatHandler.MaxMembers).Select(_ => new UserId(Guid.NewGuid())).ToList();
+		var members = Enumerable.Range(0, CreateGroupChatEndpoint.MaxMembers).Select(_ => new UserId(Guid.NewGuid())).ToList();
 
-		var result = await Host.Send(new CreateGroupChat(As(owner), new CreateGroupChat.Body("Big", members)));
+		var result = await Host.Send(s => new CreateGroupChat(As(owner), new CreateGroupChat.Body("Big", members), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "GroupChat.TooManyMembers", 400);
 	}
@@ -60,11 +60,11 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var owner = await Host.CreateUser("Owner");
 		var invitee = await Host.CreateUser("Invitee");
 		if (areFriends) await MakeFriends(owner, invitee);
-		ResultAssert.Ok<UserSettingsReadModel>(await Host.Send(new UpdateUserSettings(As(invitee), new UpdateUserSettings.Body(policy))));
+		ResultAssert.Ok<UserSettingsReadModel>(await Host.Send(s => new UpdateUserSettings(As(invitee), new UpdateUserSettings.Body(policy), s.DbContext)));
 		var chatId = await CreateGroup(owner);
 
 		var members = ResultAssert.Ok<Listed<ChatParticipantReadModel>>(
-			await Host.Send(new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([invitee]))));
+			await Host.Send(s => new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([invitee]), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.Equal(expectedToBeAdded, members.Items.Any(m => m.Profile.UserId == invitee.Value));
 	}
@@ -74,7 +74,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 	{
 		var owner = await Host.CreateUser("Owner");
 		var shy = await Host.CreateUser("Shy");
-		ResultAssert.Ok<UserSettingsReadModel>(await Host.Send(new UpdateUserSettings(As(shy), new UpdateUserSettings.Body(GroupInvitePolicy.Nobody))));
+		ResultAssert.Ok<UserSettingsReadModel>(await Host.Send(s => new UpdateUserSettings(As(shy), new UpdateUserSettings.Body(GroupInvitePolicy.Nobody), s.DbContext)));
 
 		var chatId = await CreateGroup(owner, shy);
 
@@ -92,7 +92,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var chatId = await CreateGroup(owner);
 
 		var members = ResultAssert.Ok<Listed<ChatParticipantReadModel>>(
-			await Host.Send(new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([blockedByOwner, blockingOwner]))));
+			await Host.Send(s => new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([blockedByOwner, blockingOwner]), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.Equal([owner.Value], members.Items.Select(m => m.Profile.UserId));
 	}
@@ -105,7 +105,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var newcomer = await Host.CreateUser("Newcomer");
 		var chatId = await CreateGroup(owner, member);
 
-		var result = await Host.Send(new AddGroupChatMembers(As(member), chatId, new AddGroupChatMembers.Body([newcomer])));
+		var result = await Host.Send(s => new AddGroupChatMembers(As(member), chatId, new AddGroupChatMembers.Body([newcomer]), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "GroupChat.Forbidden", 403);
 	}
@@ -115,12 +115,12 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 	{
 		var owner = await Host.CreateUser("Owner");
 		var members = new List<UserId>();
-		for (var i = 0; i < AddGroupChatMembersHandler.MaxMembers - 1; i++)
+		for (var i = 0; i < AddGroupChatMembersEndpoint.MaxMembers - 1; i++)
 			members.Add(await Host.CreateUser($"Member{i}"));
 		var chatId = await CreateGroup(owner, [.. members]);
 		var oneTooMany = await Host.CreateUser("OneTooMany");
 
-		var result = await Host.Send(new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([oneTooMany])));
+		var result = await Host.Send(s => new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([oneTooMany]), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "GroupChat.TooManyMembers", 400);
 	}
@@ -131,14 +131,14 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var owner = await Host.CreateUser("Owner");
 		var member = await Host.CreateUser("Member");
 		var chatId = await CreateGroup(owner, member);
-		ResultAssert.NoContent(await Host.Send(new RemoveGroupChatMember(As(owner), chatId, member)));
+		ResultAssert.NoContent(await Host.Send(s => new RemoveGroupChatMember(As(owner), chatId, member, s.DbContext, s.TimeProvider)));
 		ResultAssert.Error(
-			await Host.Send(new SendChatMessage(As(member), chatId, new SendChatMessage.Body(Guid.NewGuid(), "hi", null))),
+			await Host.Send(s => new SendChatMessage(As(member), chatId, new SendChatMessage.Body(Guid.NewGuid(), "hi", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)),
 			"Chat.NotFound", 404);
 		Host.Clock.Advance(TimeSpan.FromHours(1));
 
 		ResultAssert.Ok<Listed<ChatParticipantReadModel>>(
-			await Host.Send(new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([member]))));
+			await Host.Send(s => new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([member]), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.Equal(1, await Host.Query(db => db.ChatParticipants.CountAsync(p => p.ChatId == chatId && p.UserId == member)));
 		var participant = await Host.Query(db => db.ChatParticipants.AsNoTracking().SingleAsync(p => p.ChatId == chatId && p.UserId == member));
@@ -155,7 +155,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var second = await Host.CreateUser("Second");
 		var chatId = await CreateGroup(owner, first, second);
 
-		ResultAssert.Error(await Host.Send(new RemoveGroupChatMember(As(first), chatId, second)), "GroupChat.Forbidden", 403);
+		ResultAssert.Error(await Host.Send(s => new RemoveGroupChatMember(As(first), chatId, second, s.DbContext, s.TimeProvider)), "GroupChat.Forbidden", 403);
 	}
 
 	[Fact]
@@ -164,9 +164,9 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var owner = await Host.CreateUser("Owner");
 		var coAdmin = await Host.CreateUser("CoAdmin");
 		var chatId = await CreateGroup(owner, coAdmin);
-		ResultAssert.NoContent(await Host.Send(new PromoteGroupChatMember(As(owner), chatId, coAdmin)));
+		ResultAssert.NoContent(await Host.Send(s => new PromoteGroupChatMember(As(owner), chatId, coAdmin, s.DbContext)));
 
-		ResultAssert.Error(await Host.Send(new RemoveGroupChatMember(As(owner), chatId, coAdmin)), "GroupChat.CannotRemoveAdmin", 403);
+		ResultAssert.Error(await Host.Send(s => new RemoveGroupChatMember(As(owner), chatId, coAdmin, s.DbContext, s.TimeProvider)), "GroupChat.CannotRemoveAdmin", 403);
 	}
 
 	[Fact]
@@ -175,7 +175,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var owner = await Host.CreateUser("Owner");
 		var chatId = await CreateGroup(owner);
 
-		ResultAssert.Error(await Host.Send(new RemoveGroupChatMember(As(owner), chatId, owner)), "GroupChat.CannotRemoveSelf", 400);
+		ResultAssert.Error(await Host.Send(s => new RemoveGroupChatMember(As(owner), chatId, owner, s.DbContext, s.TimeProvider)), "GroupChat.CannotRemoveSelf", 400);
 	}
 
 	[Fact]
@@ -185,7 +185,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var member = await Host.CreateUser("Member");
 		var chatId = await CreateGroup(owner, member);
 
-		ResultAssert.Error(await Host.Send(new DemoteGroupChatMember(As(owner), chatId, owner)), "GroupChat.LastAdmin", 400);
+		ResultAssert.Error(await Host.Send(s => new DemoteGroupChatMember(As(owner), chatId, owner, s.DbContext)), "GroupChat.LastAdmin", 400);
 		Assert.Equal(ChatParticipantRole.Admin, (await RolesIn(owner, chatId))[owner.Value]);
 	}
 
@@ -195,9 +195,9 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var owner = await Host.CreateUser("Owner");
 		var member = await Host.CreateUser("Member");
 		var chatId = await CreateGroup(owner, member);
-		ResultAssert.NoContent(await Host.Send(new PromoteGroupChatMember(As(owner), chatId, member)));
+		ResultAssert.NoContent(await Host.Send(s => new PromoteGroupChatMember(As(owner), chatId, member, s.DbContext)));
 
-		ResultAssert.NoContent(await Host.Send(new DemoteGroupChatMember(As(owner), chatId, owner)));
+		ResultAssert.NoContent(await Host.Send(s => new DemoteGroupChatMember(As(owner), chatId, owner, s.DbContext)));
 
 		var roles = await RolesIn(member, chatId);
 		Assert.Equal(ChatParticipantRole.Member, roles[owner.Value]);
@@ -211,7 +211,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var member = await Host.CreateUser("Member");
 		var chatId = await CreateGroup(owner, member);
 
-		ResultAssert.Error(await Host.Send(new PromoteGroupChatMember(As(member), chatId, member)), "GroupChat.Forbidden", 403);
+		ResultAssert.Error(await Host.Send(s => new PromoteGroupChatMember(As(member), chatId, member, s.DbContext)), "GroupChat.Forbidden", 403);
 	}
 
 	[Fact]
@@ -223,9 +223,9 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		Host.Clock.Advance(TimeSpan.FromMinutes(1));
 		var late = await Host.CreateUser("Late");
 		ResultAssert.Ok<Listed<ChatParticipantReadModel>>(
-			await Host.Send(new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([late]))));
+			await Host.Send(s => new AddGroupChatMembers(As(owner), chatId, new AddGroupChatMembers.Body([late]), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
-		ResultAssert.NoContent(await Host.Send(new LeaveGroupChat(As(owner), chatId)));
+		ResultAssert.NoContent(await Host.Send(s => new LeaveGroupChat(As(owner), chatId, s.DbContext, s.TimeProvider)));
 
 		var roles = await RolesIn(early, chatId);
 		Assert.False(roles.ContainsKey(owner.Value));
@@ -239,7 +239,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var owner = await Host.CreateUser("Owner");
 		var chatId = await CreateGroup(owner);
 
-		ResultAssert.NoContent(await Host.Send(new LeaveGroupChat(As(owner), chatId)));
+		ResultAssert.NoContent(await Host.Send(s => new LeaveGroupChat(As(owner), chatId, s.DbContext, s.TimeProvider)));
 
 		var chat = await Host.Query(db => db.Chats.AsNoTracking().SingleAsync(c => c.Id == chatId));
 		Assert.NotNull(chat.DeletedAt);
@@ -254,7 +254,7 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		await MakeFriends(alice, bob);
 		var chatId = await StartDirectChat(alice, bob);
 
-		ResultAssert.Error(await Host.Send(new LeaveGroupChat(As(alice), chatId)), "GroupChat.NotFound", 404);
+		ResultAssert.Error(await Host.Send(s => new LeaveGroupChat(As(alice), chatId, s.DbContext, s.TimeProvider)), "GroupChat.NotFound", 404);
 	}
 
 	[Fact]
@@ -264,9 +264,9 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var member = await Host.CreateUser("Member");
 		var chatId = await CreateGroup(owner, member);
 
-		ResultAssert.NoContent(await Host.Send(new RenameGroupChat(As(member), chatId, new RenameGroupChat.Body("  Renamed "))));
+		ResultAssert.NoContent(await Host.Send(s => new RenameGroupChat(As(member), chatId, new RenameGroupChat.Body("  Renamed "), s.DbContext)));
 
-		Assert.Equal("Renamed", ResultAssert.Ok<ChatReadModel>(await Host.Send(new GetChatById(As(owner), chatId))).Name);
+		Assert.Equal("Renamed", ResultAssert.Ok<ChatReadModel>(await Host.Send(s => new GetChatById(As(owner), chatId, s.DbContext, s.AvatarUrls))).Name);
 	}
 
 	[Fact]
@@ -278,8 +278,8 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var chatId = await CreateGroup(owner, first, second);
 		var firstMessage = await SendMessage(first, chatId);
 
-		ResultAssert.Error(await Host.Send(new DeleteChatMessage(As(second), chatId, firstMessage.Id)), "ChatMessage.Forbidden", 403);
-		ResultAssert.NoContent(await Host.Send(new DeleteChatMessage(As(owner), chatId, firstMessage.Id)));
+		ResultAssert.Error(await Host.Send(s => new DeleteChatMessage(As(second), chatId, firstMessage.Id, s.DbContext, s.TimeProvider, s.RealtimeNotifier)), "ChatMessage.Forbidden", 403);
+		ResultAssert.NoContent(await Host.Send(s => new DeleteChatMessage(As(owner), chatId, firstMessage.Id, s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
 	}
 
 	[Fact]
@@ -290,8 +290,8 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var chatId = await CreateGroup(owner, member);
 		var message = await SendMessage(member, chatId);
 
-		ResultAssert.Error(await Host.Send(new PinChatMessage(As(member), chatId, message.Id)), "PinChatMessage.Forbidden", 403);
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(owner), chatId, message.Id)));
+		ResultAssert.Error(await Host.Send(s => new PinChatMessage(As(member), chatId, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)), "PinChatMessage.Forbidden", 403);
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(owner), chatId, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
 	}
 
 	[Fact]
@@ -301,17 +301,17 @@ public sealed class GroupChatTests(PostgresFixture postgres) : IntegrationTest(p
 		var member = await Host.CreateUser("Member");
 		var chatId = await CreateGroup(owner, member);
 
-		ResultAssert.Error(await Host.Send(new DeleteGroupChat(As(member), chatId)), "GroupChat.Forbidden", 403);
-		ResultAssert.NoContent(await Host.Send(new DeleteGroupChat(As(owner), chatId)));
+		ResultAssert.Error(await Host.Send(s => new DeleteGroupChat(As(member), chatId, s.DbContext, s.TimeProvider)), "GroupChat.Forbidden", 403);
+		ResultAssert.NoContent(await Host.Send(s => new DeleteGroupChat(As(owner), chatId, s.DbContext, s.TimeProvider)));
 
-		ResultAssert.Error(await Host.Send(new GetChatById(As(member), chatId)), "Chat.NotFound", 404);
-		var chats = ResultAssert.Ok<OffsetPaginated<ChatReadModel>>(await Host.Send(new GetPaginatedChats(As(member), null)));
+		ResultAssert.Error(await Host.Send(s => new GetChatById(As(member), chatId, s.DbContext, s.AvatarUrls)), "Chat.NotFound", 404);
+		var chats = ResultAssert.Ok<OffsetPaginated<ChatReadModel>>(await Host.Send(s => new GetPaginatedChats(As(member), null, s.DbContext, s.AvatarUrls)));
 		Assert.DoesNotContain(chats.Items, chat => chat.Id == chatId);
 	}
 
 	private async Task<Dictionary<Guid, ChatParticipantRole?>> RolesIn(UserId viewer, ChatId chatId)
 	{
-		var participants = ResultAssert.Ok<Listed<ChatParticipantReadModel>>(await Host.Send(new GetChatParticipants(As(viewer), chatId)));
+		var participants = ResultAssert.Ok<Listed<ChatParticipantReadModel>>(await Host.Send(s => new GetChatParticipants(As(viewer), chatId, s.DbContext, s.AvatarUrls)));
 		return participants.Items.ToDictionary(p => p.Profile.UserId, p => p.Role);
 	}
 }

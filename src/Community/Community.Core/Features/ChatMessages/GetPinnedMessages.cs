@@ -15,37 +15,33 @@ using Shared.Services;
 
 namespace Community.Core.Features.ChatMessages;
 
-internal record struct GetPinnedMessages(
+internal readonly record struct GetPinnedMessages(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
 	[FromQuery] string? SearchPhrase,
 	[FromQuery] ChatMessageId? BeforeMessageId,
 	[FromQuery] ChatMessageId? AfterMessageId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? PageSize = 50
-) : IHttpRequest;
+);
 
-internal sealed class GetPinnedMessagesEndpoint : IEndpoint
+internal sealed class GetPinnedMessagesEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetPinnedMessages, GetPinnedMessagesHandler>("chats/{chatId:long}/pinned-messages")
+		.MapGet(EndpointGroups.ChatMessages, "pinned-messages", Handle)
 		.Produces<CursorPaginated<ChatMessagePinReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(400, "`Messages.InvalidCursor`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`Chat.NotFound`");
-}
 
-internal sealed class GetPinnedMessagesHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetPinnedMessages>
-{
 	private const int DefaultPageSize = 50;
 	private const int MaxPageSize = 100;
 
-	public async Task<IResult> Handle(GetPinnedMessages request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetPinnedMessages request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, searchPhrase, beforeMessageId, afterMessageId, pageSizeParam) = request;
+		var (currentUser, chatId, searchPhrase, beforeMessageId, afterMessageId, dbContext, avatarUrls, pageSizeParam) = request;
 		var pageSize = Math.Clamp(pageSizeParam ?? DefaultPageSize, 1, MaxPageSize);
 
 		if (beforeMessageId is not null && afterMessageId is not null)

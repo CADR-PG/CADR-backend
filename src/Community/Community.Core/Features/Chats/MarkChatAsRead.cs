@@ -16,36 +16,32 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.Chats;
 
-internal record struct MarkChatAsRead(
+internal readonly record struct MarkChatAsRead(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	MarkChatAsRead.Body Payload
-) : IHttpRequest
+	MarkChatAsRead.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier
+)
 {
 	internal sealed record Body([property: Required] ChatMessageId? MessageId);
 }
 
-internal sealed class MarkChatAsReadEndpoint : IEndpoint
+internal sealed class MarkChatAsReadEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<MarkChatAsRead, MarkChatAsReadHandler>("chats/{chatId:long}/read")
+		.MapPost(EndpointGroups.Chats, "{chatId:long}/read", Handle)
 		.AddDataAnnotationsValidation<MarkChatAsRead.Body>()
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`Chat.NotFound`, `ChatMessage.NotFound`");
-}
 
-internal sealed class MarkChatAsReadHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier
-) : IHttpRequestHandler<MarkChatAsRead>
-{
-	public async Task<IResult> Handle(MarkChatAsRead request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] MarkChatAsRead request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, payload) = request;
+		var (currentUser, chatId, payload, dbContext, timeProvider, realtimeNotifier) = request;
 		var messageId = payload.MessageId!.Value;
 
 		var participant = await dbContext.ChatParticipants

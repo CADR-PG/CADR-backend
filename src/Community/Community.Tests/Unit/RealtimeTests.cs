@@ -135,13 +135,13 @@ public sealed class SubscribeToEventsTests
 	private readonly RealtimeConnectionRegistry _registry = new();
 	private readonly UserId _alice = new(Guid.NewGuid());
 
-	private SubscribeToEventsHandler CreateHandler() => new(_registry, Options.Create(new RealtimeSettings()));
+	private SubscribeToEvents CreateRequest() => new(new CurrentUser(_alice), _registry, Options.Create(new RealtimeSettings()));
 
 	[Fact]
 	public async Task StreamStartsWithReadyThenDeliversNotificationsAndUnregistersWhenClientDisconnects()
 	{
 		using var disconnect = new CancellationTokenSource();
-		await using var stream = CreateHandler().Stream(_alice, disconnect.Token).GetAsyncEnumerator();
+		await using var stream = SubscribeToEventsEndpoint.Stream(CreateRequest(), disconnect.Token).GetAsyncEnumerator();
 
 		Assert.False(_registry.IsConnected(_alice)); // registered when the response starts
 		Assert.True(await stream.MoveNextAsync());
@@ -162,7 +162,7 @@ public sealed class SubscribeToEventsTests
 	[Fact]
 	public async Task StreamEndsWhenApplicationStops()
 	{
-		await using var stream = CreateHandler().Stream(_alice, CancellationToken.None).GetAsyncEnumerator();
+		await using var stream = SubscribeToEventsEndpoint.Stream(CreateRequest(), CancellationToken.None).GetAsyncEnumerator();
 		Assert.True(await stream.MoveNextAsync());
 
 		_registry.CompleteAll();
@@ -174,7 +174,7 @@ public sealed class SubscribeToEventsTests
 	[Fact]
 	public async Task HandleReturnsServerSentEventsResult()
 	{
-		var result = await CreateHandler().Handle(new SubscribeToEvents(new CurrentUser(_alice)), CancellationToken.None);
+		var result = await SubscribeToEventsEndpoint.Handle(CreateRequest(), CancellationToken.None);
 
 		Assert.Equal("ServerSentEventsResult`1", result.GetType().Name);
 	}

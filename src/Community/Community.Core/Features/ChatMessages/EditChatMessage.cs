@@ -19,20 +19,24 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.ChatMessages;
 
-internal record struct EditChatMessage(
+internal readonly record struct EditChatMessage(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
 	[FromRoute] ChatMessageId MessageId,
-	EditChatMessage.Body Payload
-) : IHttpRequest
+	EditChatMessage.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier,
+	[FromServices] AvatarUrls AvatarUrls
+)
 {
 	internal sealed record Body([property: Required][property: MaxLength(ChatMessageConfiguration.MaxContentLength)] string Content);
 }
 
-internal sealed class EditChatMessageEndpoint : IEndpoint
+internal sealed class EditChatMessageEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<EditChatMessage, EditChatMessageHandler>("chats/{chatId:long}/messages/{messageId:long}/edit")
+		.MapPost(EndpointGroups.ChatMessages, "messages/{messageId:long}/edit", Handle)
 		.AddDataAnnotationsValidation<EditChatMessage.Body>()
 		.Produces<ChatMessageReadModel>()
 		.RequireAuthorization()
@@ -40,20 +44,10 @@ internal sealed class EditChatMessageEndpoint : IEndpoint
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`Chat.ReadOnly`")
 		.ProducesError(404, "`ChatMessage.NotFound`");
-}
 
-internal sealed class EditChatMessageHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<EditChatMessage>
-{
-	public async Task<IResult> Handle(
-		EditChatMessage request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] EditChatMessage request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, messageId, payload) = request;
+		var (currentUser, chatId, messageId, payload, dbContext, timeProvider, realtimeNotifier, avatarUrls) = request;
 
 		var content = payload.Content.Trim();
 		if (content.Length == 0)

@@ -12,29 +12,23 @@ using Shared.Endpoints.Results;
 
 namespace Community.Core.Features.FriendRequests;
 
-internal record struct CancelFriendRequest(
+internal readonly record struct CancelFriendRequest(
 	CurrentUser CurrentUser,
-	[FromRoute] Guid FriendRequestId
-) : IHttpRequest;
+	[FromRoute] Guid FriendRequestId,
+	[FromServices] CommunityDbContext DbContext
+);
 
-internal sealed class CancelFriendRequestEndpoint : IEndpoint
+internal sealed class CancelFriendRequestEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<CancelFriendRequest, CancelFriendRequestHandler>("friend-requests/{friendRequestId:guid}/cancel")
+		.MapPost(EndpointGroups.FriendRequests, "{friendRequestId:guid}/cancel", Handle)
 		.Produces(204)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class CancelFriendRequestHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<CancelFriendRequest>
-{
-	public async Task<IResult> Handle(
-		CancelFriendRequest request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] CancelFriendRequest request, CancellationToken cancellationToken)
 	{
-		var (currentUser, friendRequestId) = request;
+		var (currentUser, friendRequestId, dbContext) = request;
 
 		var senderId = currentUser.Id;
 

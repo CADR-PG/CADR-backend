@@ -20,21 +20,25 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.ChatParticipants;
 
-internal record struct AddGroupChatMembers(
+internal readonly record struct AddGroupChatMembers(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	AddGroupChatMembers.Body Payload
-) : IHttpRequest
+	AddGroupChatMembers.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier,
+	[FromServices] AvatarUrls AvatarUrls
+)
 {
 	internal sealed record Body(
-		[property: Required][property: MinLength(1)][property: MaxLength(AddGroupChatMembersHandler.MaxMembers)] List<UserId> MemberIds
+		[property: Required][property: MinLength(1)][property: MaxLength(AddGroupChatMembersEndpoint.MaxMembers)] List<UserId> MemberIds
 	);
 }
 
-internal sealed class AddGroupChatMembersEndpoint : IEndpoint
+internal sealed class AddGroupChatMembersEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<AddGroupChatMembers, AddGroupChatMembersHandler>("group-chats/{chatId:long}/members")
+		.MapPost(EndpointGroups.GroupChatParticipants, "{chatId:long}/members", Handle)
 		.AddDataAnnotationsValidation<AddGroupChatMembers.Body>()
 		.Produces<Listed<ChatParticipantReadModel>>()
 		.RequireAuthorization()
@@ -42,22 +46,12 @@ internal sealed class AddGroupChatMembersEndpoint : IEndpoint
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`GroupChat.Forbidden`")
 		.ProducesError(404, "`GroupChat.NotFound`");
-}
 
-internal sealed class AddGroupChatMembersHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<AddGroupChatMembers>
-{
 	public const int MaxMembers = 10;
 
-	public async Task<IResult> Handle(
-		AddGroupChatMembers request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] AddGroupChatMembers request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, payload) = request;
+		var (currentUser, chatId, payload, dbContext, timeProvider, realtimeNotifier, avatarUrls) = request;
 
 		var requestedMemberIds = payload.MemberIds
 			.Where(memberId => memberId != currentUser.Id)

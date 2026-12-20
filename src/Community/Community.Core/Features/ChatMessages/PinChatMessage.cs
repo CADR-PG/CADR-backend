@@ -15,36 +15,32 @@ using Shared.Services;
 
 namespace Community.Core.Features.ChatMessages;
 
-internal record struct PinChatMessage(
+internal readonly record struct PinChatMessage(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	[FromRoute] ChatMessageId MessageId
-) : IHttpRequest;
+	[FromRoute] ChatMessageId MessageId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ISnowflakeIdProvider IdProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier
+);
 
-internal sealed class PinChatMessageEndpoint : IEndpoint
+internal sealed class PinChatMessageEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPut<PinChatMessage, PinChatMessageHandler>("chats/{chatId:long}/pins/{messageId:long}")
+		.MapPut(EndpointGroups.ChatMessages, "pins/{messageId:long}", Handle)
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`PinChatMessage.InvalidMessage`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`PinChatMessage.Forbidden`, `PinChatMessage.LimitReached`, `Chat.ReadOnly`")
 		.ProducesError(404, "`Chat.NotFound`, `ChatMessage.NotFound`");
-}
 
-internal sealed class PinChatMessageHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	ISnowflakeIdProvider idProvider,
-	ChatRealtimeNotifier realtimeNotifier
-) : IHttpRequestHandler<PinChatMessage>
-{
 	private const int MaxPins = 50;
 
-	public async Task<IResult> Handle(PinChatMessage request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] PinChatMessage request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, messageId) = request;
+		var (currentUser, chatId, messageId, dbContext, timeProvider, idProvider, realtimeNotifier) = request;
 
 		var participant = await dbContext.ChatParticipants
 			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))

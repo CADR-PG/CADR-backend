@@ -2,23 +2,27 @@ using Community.Core.Models.Chats;
 using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
-using Shared.ValueObjects;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 
 namespace Community.Core.Features.Realtime;
 
-internal record struct SubscribeToEvents(CurrentUser CurrentUser) : IHttpRequest;
+internal readonly record struct SubscribeToEvents(
+	CurrentUser CurrentUser,
+	[FromServices] RealtimeConnectionRegistry Registry,
+	[FromServices] IOptions<RealtimeSettings> Settings
+);
 
-internal sealed class SubscribeToEventsEndpoint : IEndpoint
+internal sealed class SubscribeToEventsEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<SubscribeToEvents, SubscribeToEventsHandler>("community/events")
+		.MapGet(EndpointGroups.Realtime, Handle)
 		.WithDescription("""
 						 Server-Sent Events stream of the current user (`EventSource` with `withCredentials: true`).
 						 (Re)load the state through the REST API after the `ready` event - events missed while disconnected are not replayed.
@@ -40,20 +44,17 @@ internal sealed class SubscribeToEventsEndpoint : IEndpoint
 			"A participant read the chat up to a message - to all chat participants.")
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class SubscribeToEventsHandler(
-	RealtimeConnectionRegistry registry,
-	IOptions<RealtimeSettings> settings
-) : IHttpRequestHandler<SubscribeToEvents>
-{
-	public Task<IResult> Handle(SubscribeToEvents request, CancellationToken cancellationToken)
-		=> Task.FromResult<IResult>(TypedResults.ServerSentEvents(Stream(request.CurrentUser.Id, cancellationToken)));
+	public static Task<IResult> Handle([AsParameters] SubscribeToEvents request, CancellationToken cancellationToken)
+		=> Task.FromResult<IResult>(TypedResults.ServerSentEvents(Stream(request, cancellationToken)));
 
 	/// <summary>The connection lives as long as the response is enumerated - registered on start, unregistered when the request ends.</summary>
-	public async IAsyncEnumerable<SseItem<string>> Stream(UserId userId, [EnumeratorCancellation] CancellationToken cancellationToken)
+	public static async IAsyncEnumerable<SseItem<string>> Stream(SubscribeToEvents request, [EnumeratorCancellation] CancellationToken cancellationToken)
 	{
-		var connection = registry.Connect(userId, settings.Value.ConnectionBufferCapacity);
+		var registry = request.Registry;
+		var settings = request.Settings;
+
+		var connection = registry.Connect(request.CurrentUser.Id, settings.Value.ConnectionBufferCapacity);
 
 		// a disconnected client completes the channel - the stream ends gracefully instead of throwing
 		using var disconnected = cancellationToken.Register(connection.Complete);

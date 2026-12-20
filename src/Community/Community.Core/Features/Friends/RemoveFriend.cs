@@ -1,6 +1,7 @@
 using Community.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -11,34 +12,28 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.Friends;
 
-internal record struct RemoveFriend(
+internal readonly record struct RemoveFriend(
 	CurrentUser CurrentUser,
-	RemoveFriend.Body Payload
-) : IHttpRequest
+	RemoveFriend.Body Payload,
+	[FromServices] FriendshipsService FriendshipsService
+)
 {
 	internal sealed record Body([property: Required] UserId? FriendId);
 }
 
-internal sealed class RemoveFriendEndpoint : IEndpoint
+internal sealed class RemoveFriendEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<RemoveFriend, RemoveFriendHandler>("friends/remove")
+		.MapPost(EndpointGroups.Friends, "remove", Handle)
 		.AddDataAnnotationsValidation<RemoveFriend.Body>()
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`")
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class RemoveFriendHandler(
-	FriendshipsService friendshipsService
-) : IHttpRequestHandler<RemoveFriend>
-{
-	public async Task<IResult> Handle(
-		RemoveFriend request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] RemoveFriend request, CancellationToken cancellationToken)
 	{
-		var (currentUser, payload) = request;
+		var (currentUser, payload, friendshipsService) = request;
 
 		await friendshipsService.EndFriendshipIfExists(currentUser.Id, payload.FriendId!.Value, cancellationToken);
 

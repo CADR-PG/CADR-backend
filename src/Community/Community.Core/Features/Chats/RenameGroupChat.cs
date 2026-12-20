@@ -16,36 +16,30 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.Chats;
 
-internal record struct RenameGroupChat(
+internal readonly record struct RenameGroupChat(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	RenameGroupChat.Body Payload
-) : IHttpRequest
+	RenameGroupChat.Body Payload,
+	[FromServices] CommunityDbContext DbContext
+)
 {
 	internal sealed record Body([property: Required][property: MaxLength(ChatConfiguration.MaxNameLength)] string Name);
 }
 
-internal sealed class RenameGroupChatEndpoint : IEndpoint
+internal sealed class RenameGroupChatEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<RenameGroupChat, RenameGroupChatHandler>("group-chats/{chatId:long}/rename")
+		.MapPost(EndpointGroups.GroupChats, "{chatId:long}/rename", Handle)
 		.AddDataAnnotationsValidation<RenameGroupChat.Body>()
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`, `GroupChat.InvalidName`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`GroupChat.NotFound`");
-}
 
-internal sealed class RenameGroupChatHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<RenameGroupChat>
-{
-	public async Task<IResult> Handle(
-		RenameGroupChat request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] RenameGroupChat request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, payload) = request;
+		var (currentUser, chatId, payload, dbContext) = request;
 
 		var name = payload.Name.Trim();
 		if (name.Length == 0)

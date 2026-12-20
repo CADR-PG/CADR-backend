@@ -6,6 +6,7 @@ using Community.Core.Models.Friendships;
 using Community.Core.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
@@ -17,37 +18,31 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.FriendRequests;
 
-internal record struct SendFriendRequest(
+internal readonly record struct SendFriendRequest(
 	CurrentUser CurrentUser,
-	SendFriendRequest.Body Payload
-) : IHttpRequest
+	SendFriendRequest.Body Payload,
+	[FromServices] FriendshipsService FriendshipsService,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] AvatarUrls AvatarUrls
+)
 {
 	internal sealed record Body([property: Required] UserId? ReceiverId);
 }
 
-internal sealed class SendFriendRequestEndpoint : IEndpoint
+internal sealed class SendFriendRequestEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<SendFriendRequest, SendFriendRequestHandler>("friend-requests/send")
+		.MapPost(EndpointGroups.FriendRequests, "send", Handle)
 		.AddDataAnnotationsValidation<SendFriendRequest.Body>()
 		.Produces<OutgoingFriendRequestReadModel>()
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`, `InvalidFriendRequest`, `ProfileNotFound`, `FriendRequest.AttemptsExceeded`")
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class SendFriendRequestHandler(
-	FriendshipsService friendshipsService,
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<SendFriendRequest>
-{
-	public async Task<IResult> Handle(
-		SendFriendRequest request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] SendFriendRequest request, CancellationToken cancellationToken)
 	{
-		var (currentUser, payload) = request;
+		var (currentUser, payload, friendshipsService, dbContext, timeProvider, avatarUrls) = request;
 
 		var senderId = currentUser.Id;
 		var receiverId = payload.ReceiverId!.Value;

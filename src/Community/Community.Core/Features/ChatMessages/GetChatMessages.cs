@@ -15,43 +15,39 @@ using Shared.Endpoints.Results;
 
 namespace Community.Core.Features.ChatMessages;
 
-internal record struct GetChatMessages(
+internal readonly record struct GetChatMessages(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
 	[FromQuery] string? SearchPhrase,
 	[FromQuery] ChatMessageId? Around,
 	[FromQuery] ChatMessageId? Before,
 	[FromQuery] ChatMessageId? After,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? Limit = 50
-) : IHttpRequest;
+);
 
 internal sealed record GetChatMessagesResponse(
 	IReadOnlyList<ChatMessageReadModel> Messages,
 	IReadOnlyList<UserProfileSummaryReadModel> Senders
 );
 
-internal sealed class GetChatMessagesEndpoint : IEndpoint
+internal sealed class GetChatMessagesEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetChatMessages, GetChatMessagesHandler>("chats/{chatId:long}/messages")
+		.MapGet(EndpointGroups.ChatMessages, "messages", Handle)
 		.Produces<GetChatMessagesResponse>()
 		.RequireAuthorization()
 		.ProducesError(400, "`Messages.InvalidCursor`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`Chat.NotFound`");
-}
 
-internal sealed class GetChatMessagesHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetChatMessages>
-{
 	private const int DefaultLimit = 50;
 	private const int MaxLimit = 100;
 
-	public async Task<IResult> Handle(GetChatMessages request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetChatMessages request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, searchPhrase, around, before, after, limitParam) = request;
+		var (currentUser, chatId, searchPhrase, around, before, after, dbContext, avatarUrls, limitParam) = request;
 		var limit = Math.Clamp(limitParam ?? DefaultLimit, 1, MaxLimit);
 
 		var cursorsCount = (around is not null ? 1 : 0)

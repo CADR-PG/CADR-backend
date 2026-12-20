@@ -10,7 +10,7 @@ public sealed class UserSettingsTests(PostgresFixture postgres) : IntegrationTes
 {
 	[Fact]
 	public async Task GetWithoutProfileReturnsNotFound()
-		=> ResultAssert.Error(await Host.Send(new GetUserSettings(As(new UserId(Guid.NewGuid())))), "UserProfile.NotFound", 404);
+		=> ResultAssert.Error(await Host.Send(s => new GetUserSettings(As(new UserId(Guid.NewGuid())), s.DbContext)), "UserProfile.NotFound", 404);
 
 	[Fact]
 	public async Task UpdateWithoutProfileReturnsNotFoundAndCreatesNothing()
@@ -18,7 +18,7 @@ public sealed class UserSettingsTests(PostgresFixture postgres) : IntegrationTes
 		var userId = new UserId(Guid.NewGuid());
 
 		ResultAssert.Error(
-			await Host.Send(new UpdateUserSettings(As(userId), new UpdateUserSettings.Body(GroupInvitePolicy.Nobody))),
+			await Host.Send(s => new UpdateUserSettings(As(userId), new UpdateUserSettings.Body(GroupInvitePolicy.Nobody), s.DbContext)),
 			"UserProfile.NotFound", 404);
 
 		Assert.False(await Host.Query(db => db.UserSettings.AnyAsync(x => x.UserId == userId)));
@@ -30,9 +30,9 @@ public sealed class UserSettingsTests(PostgresFixture postgres) : IntegrationTes
 		var userId = await Host.CreateUser("alice");
 		await Host.Query(db => db.UserSettings.Where(x => x.UserId == userId).ExecuteDeleteAsync());
 
-		ResultAssert.Ok<UserSettingsReadModel>(await Host.Send(new UpdateUserSettings(As(userId), new UpdateUserSettings.Body(GroupInvitePolicy.Nobody))));
+		ResultAssert.Ok<UserSettingsReadModel>(await Host.Send(s => new UpdateUserSettings(As(userId), new UpdateUserSettings.Body(GroupInvitePolicy.Nobody), s.DbContext)));
 
-		var settings = ResultAssert.Ok<UserSettingsReadModel>(await Host.Send(new GetUserSettings(As(userId))));
+		var settings = ResultAssert.Ok<UserSettingsReadModel>(await Host.Send(s => new GetUserSettings(As(userId), s.DbContext)));
 		Assert.Equal(GroupInvitePolicy.Nobody, settings.GroupInvitePolicy);
 	}
 

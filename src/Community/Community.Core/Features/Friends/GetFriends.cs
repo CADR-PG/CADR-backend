@@ -15,31 +15,27 @@ using Shared.ValueObjects;
 
 namespace Community.Core.Features.Friends;
 
-internal record struct GetFriends(
+internal readonly record struct GetFriends(
 	CurrentUser CurrentUser,
 	[FromQuery] UserId? FriendId,
 	[FromQuery] string? SearchPhrase,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? PageNumber = 1,
 	[FromQuery] int? PageSize = 50
-) : IHttpRequest;
+);
 
-internal sealed class GetFriendsEndpoint : IEndpoint
+internal sealed class GetFriendsEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetFriends, GetFriendsHandler>("friends")
+		.MapGet(EndpointGroups.Friends, Handle)
 		.Produces<OffsetPaginated<FriendReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class GetFriendsHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetFriends>
-{
-	public async Task<IResult> Handle(GetFriends request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetFriends request, CancellationToken cancellationToken)
 	{
-		var (currentUser, friendId, searchPhrase, pageNumber, pageSize) = request;
+		var (currentUser, friendId, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
 		var baseDbQuery = dbContext.Friendships
 			.AsNoTracking()

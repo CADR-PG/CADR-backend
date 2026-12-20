@@ -16,7 +16,7 @@ public sealed class UserRegisteredHandlerTests(PostgresFixture postgres) : Integ
 
 		await Host.ConsumeUserRegistered(userId);
 
-		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new GetMyUserProfile(As(userId))));
+		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new GetMyUserProfile(As(userId), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 		Assert.Null(profile.FirstName);
 		Assert.Null(profile.LastName);
 		Assert.Equal("alice.smith", profile.Name);
@@ -53,11 +53,11 @@ public sealed class UserRegisteredHandlerTests(PostgresFixture postgres) : Integ
 	public async Task RedeliveredEventKeepsCustomizedProfile()
 	{
 		var userId = await Host.CreateUser("alice");
-		ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("Ally", null))));
+		ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("Ally", null), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 
 		await Host.ConsumeUserRegistered(userId);
 
-		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new GetMyUserProfile(As(userId))));
+		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new GetMyUserProfile(As(userId), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 		Assert.Equal("Ally", profile.Name);
 		Assert.Equal(1, await Host.Query(db => db.UserSettings.CountAsync(x => x.UserId == userId)));
 	}
@@ -84,7 +84,7 @@ public sealed class UserRegisteredHandlerTests(PostgresFixture postgres) : Integ
 
 		await Host.ConsumeUserRegistered(userId);
 
-		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new GetMyUserProfile(As(userId))));
+		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new GetMyUserProfile(As(userId), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 		Assert.Equal(new string('a', UserProfileConfiguration.MaxNameLength), profile.Name);
 	}
 

@@ -20,7 +20,7 @@ public sealed class UserProfilesSynchronizerTests(PostgresFixture postgres) : In
 
 		Assert.Equal(1, await Synchronize());
 
-		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new GetMyUserProfile(As(userId))));
+		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new GetMyUserProfile(As(userId), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 		Assert.Equal("carol.jones", profile.Name);
 		Assert.Null(profile.FirstName);
 		Assert.Null(profile.LastName);
@@ -32,12 +32,12 @@ public sealed class UserProfilesSynchronizerTests(PostgresFixture postgres) : In
 	public async Task CreatesOnlyMissingSettingsAndKeepsExistingProfile()
 	{
 		var userId = await Host.CreateUser("dave");
-		ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("Dave", "note"))));
+		ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("Dave", "note"), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 		await Host.Query(db => db.UserSettings.Where(x => x.UserId == userId).ExecuteDeleteAsync());
 
 		Assert.Equal(1, await Synchronize());
 
-		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new GetMyUserProfile(As(userId))));
+		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new GetMyUserProfile(As(userId), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 		Assert.Equal("Dave", profile.Name);
 		Assert.Equal("note", profile.Note);
 		Assert.True(await Host.Query(db => db.UserSettings.AnyAsync(x => x.UserId == userId)));

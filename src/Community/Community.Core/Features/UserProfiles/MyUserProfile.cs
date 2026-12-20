@@ -5,6 +5,7 @@ using Community.Core.Database.Extensions;
 using Community.Core.Entities.UserProfiles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
@@ -76,12 +77,20 @@ internal static class UserProfileEditsQueries
 	}
 }
 
-internal record struct GetMyUserProfile(CurrentUser CurrentUser) : IHttpRequest;
-
-internal record struct UpdateMyUserProfile(
+internal readonly record struct GetMyUserProfile(
 	CurrentUser CurrentUser,
-	UpdateMyUserProfile.Body Payload
-) : IHttpRequest
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] AvatarUrls AvatarUrls
+);
+
+internal readonly record struct UpdateMyUserProfile(
+	CurrentUser CurrentUser,
+	UpdateMyUserProfile.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] AvatarUrls AvatarUrls
+)
 {
 	internal sealed record Body(
 		[property: Required][property: MaxLength(UserProfileConfiguration.MaxNameLength)] string Name,
@@ -89,37 +98,21 @@ internal record struct UpdateMyUserProfile(
 	);
 }
 
-internal sealed class GetMyUserProfileEndpoint : IEndpoint
+internal sealed class GetMyUserProfileEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetMyUserProfile, GetMyUserProfileHandler>("user-profile")
+		.MapGet(EndpointGroups.MyUserProfile, Handle)
 		.Produces<MyUserProfileReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`UserProfile.NotFound`");
-}
 
-internal sealed class UpdateMyUserProfileEndpoint : IEndpoint
-{
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPut<UpdateMyUserProfile, UpdateMyUserProfileHandler>("user-profile")
-		.AddDataAnnotationsValidation<UpdateMyUserProfile.Body>()
-		.Produces<MyUserProfileReadModel>()
-		.RequireAuthorization()
-		.ProducesError(400, "`ValidationError`, `UserProfile.InvalidName`")
-		.ProducesError(401, "`UnauthorizedError`")
-		.ProducesError(404, "`UserProfile.NotFound`")
-		.ProducesError(429, "`UserProfile.EditLimitReached`");
-}
-
-internal sealed class GetMyUserProfileHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetMyUserProfile>
-{
-	public async Task<IResult> Handle(GetMyUserProfile request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetMyUserProfile request, CancellationToken cancellationToken)
 	{
+		var dbContext = request.DbContext;
+		var timeProvider = request.TimeProvider;
+		var avatarUrls = request.AvatarUrls;
+
 		var currentUserId = request.CurrentUser.Id;
 
 		var profile = await dbContext.UserProfiles
@@ -136,15 +129,21 @@ internal sealed class GetMyUserProfileHandler(
 	}
 }
 
-internal sealed class UpdateMyUserProfileHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<UpdateMyUserProfile>
+internal sealed class UpdateMyUserProfileEndpoint : IEndpointV2
 {
-	public async Task<IResult> Handle(UpdateMyUserProfile request, CancellationToken cancellationToken)
+	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
+		.MapPut(EndpointGroups.MyUserProfile, Handle)
+		.AddDataAnnotationsValidation<UpdateMyUserProfile.Body>()
+		.Produces<MyUserProfileReadModel>()
+		.RequireAuthorization()
+		.ProducesError(400, "`ValidationError`, `UserProfile.InvalidName`")
+		.ProducesError(401, "`UnauthorizedError`")
+		.ProducesError(404, "`UserProfile.NotFound`")
+		.ProducesError(429, "`UserProfile.EditLimitReached`");
+
+	public static async Task<IResult> Handle([AsParameters] UpdateMyUserProfile request, CancellationToken cancellationToken)
 	{
-		var (currentUser, payload) = request;
+		var (currentUser, payload, dbContext, timeProvider, avatarUrls) = request;
 
 		var name = payload.Name.Trim();
 		if (name.Length == 0)

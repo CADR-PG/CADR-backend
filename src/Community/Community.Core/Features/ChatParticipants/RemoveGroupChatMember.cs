@@ -14,35 +14,28 @@ using Shared.ValueObjects;
 
 namespace Community.Core.Features.ChatParticipants;
 
-internal record struct RemoveGroupChatMember(
+internal readonly record struct RemoveGroupChatMember(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	[FromRoute] UserId MemberId
-) : IHttpRequest;
+	[FromRoute] UserId MemberId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider
+);
 
-internal sealed class RemoveGroupChatMemberEndpoint : IEndpoint
+internal sealed class RemoveGroupChatMemberEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<RemoveGroupChatMember, RemoveGroupChatMemberHandler>(
-			"group-chats/{chatId:long}/members/{memberId:guid}")
+		.MapPost(EndpointGroups.GroupChatParticipants, "{chatId:long}/members/{memberId:guid}", Handle)
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`GroupChat.CannotRemoveSelf`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`GroupChat.Forbidden`, `GroupChat.CannotRemoveAdmin`")
 		.ProducesError(404, "`GroupChat.NotFound`");
-}
 
-internal sealed class RemoveGroupChatMemberHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider
-) : IHttpRequestHandler<RemoveGroupChatMember>
-{
-	public async Task<IResult> Handle(
-		RemoveGroupChatMember request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] RemoveGroupChatMember request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, memberId) = request;
+		var (currentUser, chatId, memberId, dbContext, timeProvider) = request;
 
 		if (memberId == currentUser.Id)
 			return new ErrorResult("GroupChat.CannotRemoveSelf", "Use the leave endpoint to leave a group chat.");

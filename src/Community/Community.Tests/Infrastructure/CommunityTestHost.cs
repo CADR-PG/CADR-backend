@@ -10,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Shared.Endpoints;
-using Shared.Modules;
 using Shared.Services;
 using Shared.ValueObjects;
 using Users.Contracts;
@@ -41,7 +40,6 @@ internal sealed class CommunityTestHost : IAsyncDisposable
 		services.AddSingleton(blobServiceClient ?? new BlobServiceClient("UseDevelopmentStorage=true"));
 		services.AddSingleton<AvatarStorage>();
 		services.AddSingleton<AvatarUrls>();
-		services.RegisterHttpRequestHandlers<CommunityModule>();
 
 		_services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 	}
@@ -76,11 +74,31 @@ internal sealed class CommunityTestHost : IAsyncDisposable
 			await dbContext.SaveChangesAsync();
 		});
 
-	public async Task<IResult> Send<TRequest>(TRequest request) where TRequest : IHttpRequest
+	public sealed class RequestServices(IServiceProvider services)
+	{
+		public CommunityDbContext DbContext => services.GetRequiredService<CommunityDbContext>();
+		public ISnowflakeIdProvider IdProvider => services.GetRequiredService<ISnowflakeIdProvider>();
+		public TimeProvider TimeProvider => services.GetRequiredService<TimeProvider>();
+		public FriendshipsService FriendshipsService => services.GetRequiredService<FriendshipsService>();
+		public ChatRealtimeNotifier RealtimeNotifier => services.GetRequiredService<ChatRealtimeNotifier>();
+		public AvatarStorage AvatarStorage => services.GetRequiredService<AvatarStorage>();
+		public AvatarUrls AvatarUrls => services.GetRequiredService<AvatarUrls>();
+	}
+
+	public async Task<IResult> Send<TRequest>(Func<RequestServices, TRequest> createRequest) where TRequest : struct
 	{
 		await using var scope = _services.CreateAsyncScope();
-		var handler = scope.ServiceProvider.GetRequiredService<IHttpRequestHandler<TRequest>>();
-		return await handler.Handle(request, CancellationToken.None);
+		var request = createRequest(new RequestServices(scope.ServiceProvider));
+		return await Endpoint<TRequest>.Handle(request, CancellationToken.None);
+	}
+
+	private static class Endpoint<TRequest> where TRequest : struct
+	{
+		public static readonly Func<TRequest, CancellationToken, Task<IResult>> Handle = typeof(CommunityModule).Assembly.GetTypes()
+			.Where(type => type.IsAssignableTo(typeof(IEndpointV2)))
+			.Select(type => type.GetMethod("Handle", [typeof(TRequest), typeof(CancellationToken)]))
+			.Single(method => method is not null)!
+			.CreateDelegate<Func<TRequest, CancellationToken, Task<IResult>>>();
 	}
 
 	public async Task<T> Query<T>(Func<CommunityDbContext, Task<T>> query)

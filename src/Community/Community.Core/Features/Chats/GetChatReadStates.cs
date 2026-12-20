@@ -14,28 +14,24 @@ using Shared.Services;
 
 namespace Community.Core.Features.Chats;
 
-internal record struct GetChatReadStates(
+internal readonly record struct GetChatReadStates(
 	CurrentUser CurrentUser,
-	[FromRoute] ChatId ChatId
-) : IHttpRequest;
+	[FromRoute] ChatId ChatId,
+	[FromServices] CommunityDbContext DbContext
+);
 
-internal sealed class GetChatReadStatesEndpoint() : IEndpoint
+internal sealed class GetChatReadStatesEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetChatReadStates, GetChatReadStatesHandler>("chats/{chatId:long}/read-states")
+		.MapGet(EndpointGroups.Chats, "{chatId:long}/read-states", Handle)
 		.Produces<Listed<ChatParticipantReadStateReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`Chat.NotFound`");
-}
 
-internal sealed class GetChatReadStatesHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<GetChatReadStates>
-{
-	public async Task<IResult> Handle(GetChatReadStates request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetChatReadStates request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId) = request;
+		var (currentUser, chatId, dbContext) = request;
 
 		var isParticipant = await dbContext.ChatParticipants
 			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))

@@ -13,31 +13,25 @@ using Shared.Endpoints.Results;
 
 namespace Community.Core.Features.ChatParticipants;
 
-internal record struct LeaveGroupChat(
+internal readonly record struct LeaveGroupChat(
 	CurrentUser CurrentUser,
-	[FromRoute] ChatId ChatId
-) : IHttpRequest;
+	[FromRoute] ChatId ChatId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider
+);
 
-internal sealed class LeaveGroupChatEndpoint : IEndpoint
+internal sealed class LeaveGroupChatEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<LeaveGroupChat, LeaveGroupChatHandler>("group-chats/{chatId:long}/leave")
+		.MapPost(EndpointGroups.GroupChatParticipants, "{chatId:long}/leave", Handle)
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`GroupChat.NotFound`");
-}
 
-internal sealed class LeaveGroupChatHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider
-) : IHttpRequestHandler<LeaveGroupChat>
-{
-	public async Task<IResult> Handle(
-		LeaveGroupChat request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] LeaveGroupChat request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId) = request;
+		var (currentUser, chatId, dbContext, timeProvider) = request;
 
 		await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 		await dbContext.LockChatForUpdate(chatId, cancellationToken);

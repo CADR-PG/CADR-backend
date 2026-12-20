@@ -14,32 +14,26 @@ using Shared.Endpoints.Results;
 
 namespace Community.Core.Features.FriendRequests;
 
-internal record struct AcceptFriendRequest(
+internal readonly record struct AcceptFriendRequest(
 	CurrentUser CurrentUser,
-	[FromRoute] Guid FriendRequestId
-) : IHttpRequest;
+	[FromRoute] Guid FriendRequestId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] FriendshipsService FriendshipsService,
+	[FromServices] AvatarUrls AvatarUrls
+);
 
-internal sealed class AcceptFriendRequestEndpoint : IEndpoint
+internal sealed class AcceptFriendRequestEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<AcceptFriendRequest, AcceptFriendRequestHandler>("friend-requests/{friendRequestId:guid}/accept")
+		.MapPost(EndpointGroups.FriendRequests, "{friendRequestId:guid}/accept", Handle)
 		.Produces<FriendReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`FriendRequestNotFound`");
-}
 
-internal sealed class AcceptFriendRequestHandler(
-	CommunityDbContext dbContext,
-	FriendshipsService friendshipsService,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<AcceptFriendRequest>
-{
-	public async Task<IResult> Handle(
-		AcceptFriendRequest request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] AcceptFriendRequest request, CancellationToken cancellationToken)
 	{
-		var (currentUser, friendRequestId) = request;
+		var (currentUser, friendRequestId, dbContext, friendshipsService, avatarUrls) = request;
 
 		var receiverId = currentUser.Id;
 

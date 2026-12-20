@@ -16,31 +16,27 @@ using Shared.ValueObjects;
 
 namespace Community.Core.Features.FriendRequests;
 
-internal record struct GetIncomingFriendRequests(
+internal readonly record struct GetIncomingFriendRequests(
 	CurrentUser CurrentUser,
 	[FromQuery] UserId? SenderId,
 	[FromQuery] string? SearchPhrase,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls,
 	[FromQuery] int? PageNumber = 1,
 	[FromQuery] int? PageSize = 50
-) : IHttpRequest;
+);
 
-internal sealed class GetIncomingFriendRequestsEndpoint : IEndpoint
+internal sealed class GetIncomingFriendRequestsEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetIncomingFriendRequests, GetIncomingFriendRequestsHandler>("friend-requests/incoming")
+		.MapGet(EndpointGroups.FriendRequests, "incoming", Handle)
 		.Produces<OffsetPaginated<IncomingFriendRequestReadModel>>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class GetIncomingFriendRequestsHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetIncomingFriendRequests>
-{
-	public async Task<IResult> Handle(GetIncomingFriendRequests request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetIncomingFriendRequests request, CancellationToken cancellationToken)
 	{
-		var (currentUser, senderId, searchPhrase, pageNumber, pageSize) = request;
+		var (currentUser, senderId, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
 		var baseDbQuery = dbContext.FriendRequests
 			.AsNoTracking()

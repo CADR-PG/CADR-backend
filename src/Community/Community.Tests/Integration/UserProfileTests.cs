@@ -14,7 +14,7 @@ public sealed class UserProfileTests(PostgresFixture postgres) : IntegrationTest
 		var userId = await Host.CreateUser("Alice", "Smith");
 
 		var profile = ResultAssert.Ok<MyUserProfileReadModel>(
-			await Host.Send(new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("Alice.Smith", null))));
+			await Host.Send(s => new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("Alice.Smith", null), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 
 		Assert.Equal(UserProfileLimit, profile.EditLimit.RemainingEdits);
 		Assert.Equal(0, await Host.Query(db => db.UserProfileEdits.CountAsync(edit => edit.UserId == userId)));
@@ -27,18 +27,18 @@ public sealed class UserProfileTests(PostgresFixture postgres) : IntegrationTest
 		for (var edit = 1; edit <= UserProfileLimit; edit++)
 		{
 			var profile = ResultAssert.Ok<MyUserProfileReadModel>(
-				await Host.Send(new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body($"Name {edit}", $"note {edit}"))));
+				await Host.Send(s => new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body($"Name {edit}", $"note {edit}"), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 			Assert.Equal(UserProfileLimit - edit, profile.EditLimit.RemainingEdits);
 		}
 
-		var limited = await Host.Send(new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("One too many", null)));
+		var limited = await Host.Send(s => new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("One too many", null), s.DbContext, s.TimeProvider, s.AvatarUrls));
 		ResultAssert.Error(limited, "UserProfile.EditLimitReached", 429);
 
 		var nextMidnight = new DateTimeOffset(Host.Clock.GetUtcNow().UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
 		Host.Clock.SetUtcNow(nextMidnight);
 
 		var afterReset = ResultAssert.Ok<MyUserProfileReadModel>(
-			await Host.Send(new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("Next day", null))));
+			await Host.Send(s => new UpdateMyUserProfile(As(userId), new UpdateMyUserProfile.Body("Next day", null), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 		Assert.Equal("Next day", afterReset.Name);
 		Assert.Equal(UserProfileLimit - 1, afterReset.EditLimit.RemainingEdits);
 		Assert.Equal(nextMidnight.AddDays(1), afterReset.EditLimit.ResetsAt);
@@ -56,7 +56,7 @@ public sealed class UserProfileTests(PostgresFixture postgres) : IntegrationTest
 		await Block(blockingMe, me);
 
 		var page = ResultAssert.Ok<OffsetPaginated<UserProfileSummaryReadModel>>(
-			await Host.Send(new GetPaginatedUserProfiles(As(me), marker)));
+			await Host.Send(s => new GetPaginatedUserProfiles(As(me), marker, s.DbContext, s.AvatarUrls)));
 
 		Assert.Equal([visible.Value], page.Items.Select(item => item.UserId));
 	}
@@ -70,7 +70,7 @@ public sealed class UserProfileTests(PostgresFixture postgres) : IntegrationTest
 		await Host.CreateUser("Plain", "Name");
 
 		var page = ResultAssert.Ok<OffsetPaginated<UserProfileSummaryReadModel>>(
-			await Host.Send(new GetPaginatedUserProfiles(As(me), wildcard)));
+			await Host.Send(s => new GetPaginatedUserProfiles(As(me), wildcard, s.DbContext, s.AvatarUrls)));
 
 		Assert.Empty(page.Items);
 	}

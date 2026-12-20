@@ -14,29 +14,25 @@ using Shared.Endpoints.Results;
 
 namespace Community.Core.Features.Chats;
 
-internal record struct GetChatById(
+internal readonly record struct GetChatById(
 	CurrentUser CurrentUser,
-	[FromRoute] ChatId ChatId
-) : IHttpRequest;
+	[FromRoute] ChatId ChatId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarUrls AvatarUrls
+);
 
-internal sealed class GetChatByIdEndpoint : IEndpoint
+internal sealed class GetChatByIdEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetChatById, GetChatByIdHandler>("chats/{chatId:long}")
+		.MapGet(EndpointGroups.Chats, "{chatId:long}", Handle)
 		.Produces<ChatReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`Chat.NotFound`");
-}
 
-internal sealed class GetChatByIdHandler(
-	CommunityDbContext dbContext,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetChatById>
-{
-	public async Task<IResult> Handle(GetChatById request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetChatById request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId) = request;
+		var (currentUser, chatId, dbContext, avatarUrls) = request;
 
 		var dbQuery = dbContext.Chats
 			.AsNoTracking()

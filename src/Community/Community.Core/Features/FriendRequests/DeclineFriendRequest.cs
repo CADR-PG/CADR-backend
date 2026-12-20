@@ -10,29 +10,23 @@ using Shared.Endpoints.Results;
 
 namespace Community.Core.Features.FriendRequests;
 
-internal record struct DeclineFriendRequest(
+internal readonly record struct DeclineFriendRequest(
 	CurrentUser CurrentUser,
-	[FromRoute] Guid FriendRequestId
-) : IHttpRequest;
+	[FromRoute] Guid FriendRequestId,
+	[FromServices] CommunityDbContext DbContext
+);
 
-internal sealed class DeclineFriendRequestEndpoint : IEndpoint
+internal sealed class DeclineFriendRequestEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<DeclineFriendRequest, DeclineFriendRequestHandler>("friend-requests/{friendRequestId:guid}/decline")
+		.MapPost(EndpointGroups.FriendRequests, "{friendRequestId:guid}/decline", Handle)
 		.Produces(204)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class DeclineFriendRequestHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<DeclineFriendRequest>
-{
-	public async Task<IResult> Handle(
-		DeclineFriendRequest request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] DeclineFriendRequest request, CancellationToken cancellationToken)
 	{
-		var (currentUser, friendRequestId) = request;
+		var (currentUser, friendRequestId, dbContext) = request;
 
 		var receiverId = currentUser.Id;
 

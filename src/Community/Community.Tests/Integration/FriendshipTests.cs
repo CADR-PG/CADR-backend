@@ -17,7 +17,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 	{
 		var alice = await Host.CreateUser("Alice");
 
-		ResultAssert.Error(await Host.Send(new SendFriendRequest(As(alice), new SendFriendRequest.Body(alice))), "InvalidFriendRequest", 400);
+		ResultAssert.Error(await Host.Send(s => new SendFriendRequest(As(alice), new SendFriendRequest.Body(alice), s.FriendshipsService, s.DbContext, s.TimeProvider, s.AvatarUrls)), "InvalidFriendRequest", 400);
 	}
 
 	[Fact]
@@ -25,7 +25,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 	{
 		var alice = await Host.CreateUser("Alice");
 
-		var result = await Host.Send(new SendFriendRequest(As(alice), new SendFriendRequest.Body(new UserId(Guid.NewGuid()))));
+		var result = await Host.Send(s => new SendFriendRequest(As(alice), new SendFriendRequest.Body(new UserId(Guid.NewGuid())), s.FriendshipsService, s.DbContext, s.TimeProvider, s.AvatarUrls));
 
 		ResultAssert.Error(result, "ProfileNotFound", 400);
 	}
@@ -51,7 +51,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		var bob = await Host.CreateUser("Bob");
 		var requestId = await SendFriendRequest(alice, bob);
 
-		var friend = ResultAssert.Ok<FriendReadModel>(await Host.Send(new AcceptFriendRequest(As(bob), requestId)));
+		var friend = ResultAssert.Ok<FriendReadModel>(await Host.Send(s => new AcceptFriendRequest(As(bob), requestId, s.DbContext, s.FriendshipsService, s.AvatarUrls)));
 
 		Assert.Equal(alice.Value, friend.Profile.UserId);
 		Assert.Equal([bob.Value], await FriendIdsOf(alice));
@@ -66,7 +66,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		var bob = await Host.CreateUser("Bob");
 		var requestId = await SendFriendRequest(alice, bob);
 
-		ResultAssert.Error(await Host.Send(new AcceptFriendRequest(As(alice), requestId)), "FriendRequestNotFound", 404);
+		ResultAssert.Error(await Host.Send(s => new AcceptFriendRequest(As(alice), requestId, s.DbContext, s.FriendshipsService, s.AvatarUrls)), "FriendRequestNotFound", 404);
 		Assert.Empty(await FriendIdsOf(alice));
 	}
 
@@ -78,7 +78,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		await SendFriendRequest(alice, bob);
 
 		var result = ResultAssert.Ok<OutgoingFriendRequestReadModel>(
-			await Host.Send(new SendFriendRequest(As(bob), new SendFriendRequest.Body(alice))));
+			await Host.Send(s => new SendFriendRequest(As(bob), new SendFriendRequest.Body(alice), s.FriendshipsService, s.DbContext, s.TimeProvider, s.AvatarUrls)));
 
 		Assert.Equal(OutgoingFriendRequestStatus.Accepted, result.Status);
 		Assert.Null(result.Id);
@@ -94,7 +94,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		await MakeFriends(alice, bob);
 
 		var result = ResultAssert.Ok<OutgoingFriendRequestReadModel>(
-			await Host.Send(new SendFriendRequest(As(alice), new SendFriendRequest.Body(bob))));
+			await Host.Send(s => new SendFriendRequest(As(alice), new SendFriendRequest.Body(bob), s.FriendshipsService, s.DbContext, s.TimeProvider, s.AvatarUrls)));
 
 		Assert.Equal(OutgoingFriendRequestStatus.Accepted, result.Status);
 		Assert.False(await Host.Query(db => db.FriendRequests.AnyAsync(r => r.SenderId == alice && r.ReceiverId == bob)));
@@ -108,10 +108,10 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		for (var attempt = 1; attempt <= FriendRequest.MaxAttempts; attempt++)
 		{
 			var requestId = await SendFriendRequest(alice, bob);
-			ResultAssert.NoContent(await Host.Send(new DeclineFriendRequest(As(bob), requestId)));
+			ResultAssert.NoContent(await Host.Send(s => new DeclineFriendRequest(As(bob), requestId, s.DbContext)));
 		}
 
-		var result = await Host.Send(new SendFriendRequest(As(alice), new SendFriendRequest.Body(bob)));
+		var result = await Host.Send(s => new SendFriendRequest(As(alice), new SendFriendRequest.Body(bob), s.FriendshipsService, s.DbContext, s.TimeProvider, s.AvatarUrls));
 
 		ResultAssert.Error(result, "FriendRequest.AttemptsExceeded", 400);
 	}
@@ -123,10 +123,10 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		var bob = await Host.CreateUser("Bob");
 		var requestId = await SendFriendRequest(alice, bob);
 
-		ResultAssert.NoContent(await Host.Send(new CancelFriendRequest(As(alice), requestId)));
+		ResultAssert.NoContent(await Host.Send(s => new CancelFriendRequest(As(alice), requestId, s.DbContext)));
 
 		var incoming = ResultAssert.Ok<OffsetPaginated<IncomingFriendRequestReadModel>>(
-			await Host.Send(new GetIncomingFriendRequests(As(bob), null, null)));
+			await Host.Send(s => new GetIncomingFriendRequests(As(bob), null, null, s.DbContext, s.AvatarUrls)));
 		Assert.Empty(incoming.Items);
 	}
 
@@ -137,7 +137,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		var bob = await Host.CreateUser("Bob");
 		var requestId = await SendFriendRequest(alice, bob);
 
-		ResultAssert.NoContent(await Host.Send(new CancelFriendRequest(As(bob), requestId)));
+		ResultAssert.NoContent(await Host.Send(s => new CancelFriendRequest(As(bob), requestId, s.DbContext)));
 
 		Assert.Equal(FriendRequestStatus.Pending, await StatusOf(requestId));
 	}
@@ -149,7 +149,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		var bob = await Host.CreateUser("Bob");
 		var requestId = await SendFriendRequest(alice, bob);
 
-		ResultAssert.NoContent(await Host.Send(new DeclineFriendRequest(As(alice), requestId)));
+		ResultAssert.NoContent(await Host.Send(s => new DeclineFriendRequest(As(alice), requestId, s.DbContext)));
 
 		Assert.Equal(FriendRequestStatus.Pending, await StatusOf(requestId));
 	}
@@ -164,7 +164,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 		var bob = await Host.CreateUser("Bob");
 		await MakeFriends(alice, bob);
 
-		ResultAssert.NoContent(await Host.Send(new RemoveFriend(As(bob), new RemoveFriend.Body(alice))));
+		ResultAssert.NoContent(await Host.Send(s => new RemoveFriend(As(bob), new RemoveFriend.Body(alice), s.FriendshipsService)));
 
 		Assert.Empty(await FriendIdsOf(alice));
 		Assert.Empty(await FriendIdsOf(bob));
@@ -172,7 +172,7 @@ public sealed class FriendRequestTests(PostgresFixture postgres) : IntegrationTe
 
 	private async Task<IEnumerable<Guid>> FriendIdsOf(UserId userId)
 	{
-		var friends = ResultAssert.Ok<OffsetPaginated<FriendReadModel>>(await Host.Send(new GetFriends(As(userId), null, null)));
+		var friends = ResultAssert.Ok<OffsetPaginated<FriendReadModel>>(await Host.Send(s => new GetFriends(As(userId), null, null, s.DbContext, s.AvatarUrls)));
 		return friends.Items.Select(friend => friend.Profile.UserId);
 	}
 }
@@ -184,7 +184,7 @@ public sealed class UserBlockTests(PostgresFixture postgres) : IntegrationTest(p
 	{
 		var alice = await Host.CreateUser("Alice");
 
-		ResultAssert.Error(await Host.Send(new BlockUser(As(alice), new BlockUser.Body(alice))), "UserBlock.InvalidUser", 400);
+		ResultAssert.Error(await Host.Send(s => new BlockUser(As(alice), new BlockUser.Body(alice), s.DbContext, s.FriendshipsService, s.TimeProvider, s.AvatarUrls)), "UserBlock.InvalidUser", 400);
 	}
 
 	[Fact]
@@ -196,7 +196,7 @@ public sealed class UserBlockTests(PostgresFixture postgres) : IntegrationTest(p
 		var firstBlockedAt = Host.Clock.GetUtcNow();
 		Host.Clock.Advance(TimeSpan.FromMinutes(5));
 
-		var second = ResultAssert.Ok<BlockedUserReadModel>(await Host.Send(new BlockUser(As(alice), new BlockUser.Body(bob))));
+		var second = ResultAssert.Ok<BlockedUserReadModel>(await Host.Send(s => new BlockUser(As(alice), new BlockUser.Body(bob), s.DbContext, s.FriendshipsService, s.TimeProvider, s.AvatarUrls)));
 
 		Assert.Equal(firstBlockedAt, second.BlockedAt);
 		Assert.Equal(1, await Host.Query(db => db.UserBlocks.CountAsync(b => b.BlockerId == alice && b.BlockedId == bob)));
@@ -241,8 +241,8 @@ public sealed class UserBlockTests(PostgresFixture postgres) : IntegrationTest(p
 		var bob = await Host.CreateUser("Bob");
 		await Block(alice, bob);
 
-		ResultAssert.Error(await Host.Send(new SendFriendRequest(As(bob), new SendFriendRequest.Body(alice))), "ProfileNotFound", 400);
-		ResultAssert.Error(await Host.Send(new SendFriendRequest(As(alice), new SendFriendRequest.Body(bob))), "ProfileNotFound", 400);
+		ResultAssert.Error(await Host.Send(s => new SendFriendRequest(As(bob), new SendFriendRequest.Body(alice), s.FriendshipsService, s.DbContext, s.TimeProvider, s.AvatarUrls)), "ProfileNotFound", 400);
+		ResultAssert.Error(await Host.Send(s => new SendFriendRequest(As(alice), new SendFriendRequest.Body(bob), s.FriendshipsService, s.DbContext, s.TimeProvider, s.AvatarUrls)), "ProfileNotFound", 400);
 	}
 
 	[Fact]
@@ -253,9 +253,9 @@ public sealed class UserBlockTests(PostgresFixture postgres) : IntegrationTest(p
 		await MakeFriends(alice, bob);
 		await Block(alice, bob);
 
-		ResultAssert.NoContent(await Host.Send(new UnblockUser(As(alice), new UnblockUser.Body(bob))));
+		ResultAssert.NoContent(await Host.Send(s => new UnblockUser(As(alice), new UnblockUser.Body(bob), s.DbContext)));
 
-		var blocked = ResultAssert.Ok<OffsetPaginated<BlockedUserReadModel>>(await Host.Send(new GetBlockedUsers(As(alice), null, null)));
+		var blocked = ResultAssert.Ok<OffsetPaginated<BlockedUserReadModel>>(await Host.Send(s => new GetBlockedUsers(As(alice), null, null, s.DbContext, s.AvatarUrls)));
 		Assert.Empty(blocked.Items);
 		Assert.False(await Host.Query(db => db.Friendships.AnyAsync(f =>
 			(f.LowerUserId == alice && f.HigherUserId == bob) || (f.LowerUserId == bob && f.HigherUserId == alice))));
@@ -268,8 +268,8 @@ public sealed class UserBlockTests(PostgresFixture postgres) : IntegrationTest(p
 		var bob = await Host.CreateUser("Bob");
 		await Block(alice, bob);
 
-		var alicesList = ResultAssert.Ok<OffsetPaginated<BlockedUserReadModel>>(await Host.Send(new GetBlockedUsers(As(alice), null, null)));
-		var bobsList = ResultAssert.Ok<OffsetPaginated<BlockedUserReadModel>>(await Host.Send(new GetBlockedUsers(As(bob), null, null)));
+		var alicesList = ResultAssert.Ok<OffsetPaginated<BlockedUserReadModel>>(await Host.Send(s => new GetBlockedUsers(As(alice), null, null, s.DbContext, s.AvatarUrls)));
+		var bobsList = ResultAssert.Ok<OffsetPaginated<BlockedUserReadModel>>(await Host.Send(s => new GetBlockedUsers(As(bob), null, null, s.DbContext, s.AvatarUrls)));
 
 		Assert.Equal([bob.Value], alicesList.Items.Select(item => item.Profile.UserId));
 		Assert.Empty(bobsList.Items);

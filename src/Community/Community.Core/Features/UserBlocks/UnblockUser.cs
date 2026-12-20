@@ -13,34 +13,28 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.UserBlocks;
 
-internal record struct UnblockUser(
+internal readonly record struct UnblockUser(
 	CurrentUser CurrentUser,
-	[FromBody] UnblockUser.Body Payload
-) : IHttpRequest
+	[FromBody] UnblockUser.Body Payload,
+	[FromServices] CommunityDbContext DbContext
+)
 {
 	internal sealed record Body([property: Required] UserId? UserId);
 }
 
-internal sealed class UnblockUserEndpoint : IEndpoint
+internal sealed class UnblockUserEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<UnblockUser, UnblockUserHandler>("blocked-users/unblock")
+		.MapPost(EndpointGroups.UserBlocks, "unblock", Handle)
 		.AddDataAnnotationsValidation<UnblockUser.Body>()
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`")
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class UnblockUserHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<UnblockUser>
-{
-	public async Task<IResult> Handle(
-		UnblockUser request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] UnblockUser request, CancellationToken cancellationToken)
 	{
-		var (currentUser, payload) = request;
+		var (currentUser, payload, dbContext) = request;
 		var blockedUserId = payload.UserId!.Value;
 
 		await dbContext.UserBlocks

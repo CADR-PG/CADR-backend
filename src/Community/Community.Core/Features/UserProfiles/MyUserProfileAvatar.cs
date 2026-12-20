@@ -14,20 +14,30 @@ using Shared.Endpoints.Results;
 namespace Community.Core.Features.UserProfiles;
 
 /// <param name="File">Optional for binding only - a missing file is rejected by the handler with an error body (binding fails with an empty one).</param>
-internal record struct ChangeMyUserProfileAvatar(
+internal readonly record struct ChangeMyUserProfileAvatar(
 	CurrentUser CurrentUser,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarStorage AvatarStorage,
+	[FromServices] AvatarUrls AvatarUrls,
+	[FromServices] TimeProvider TimeProvider,
 	[property: FromForm(Name = "file")] IFormFile? File
-) : IHttpRequest;
+);
 
-internal record struct RemoveMyUserProfileAvatar(CurrentUser CurrentUser) : IHttpRequest;
+internal readonly record struct RemoveMyUserProfileAvatar(
+	CurrentUser CurrentUser,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] AvatarStorage AvatarStorage,
+	[FromServices] AvatarUrls AvatarUrls,
+	[FromServices] TimeProvider TimeProvider
+);
 
-internal sealed class ChangeMyUserProfileAvatarEndpoint : IEndpoint
+internal sealed class ChangeMyUserProfileAvatarEndpoint : IEndpointV2
 {
 	/// <summary>The file and the multipart overhead - larger requests are rejected before the file is read.</summary>
 	private const long MaxRequestSize = AvatarImage.MaxFileSize + 64 * 1024;
 
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPut<ChangeMyUserProfileAvatar, ChangeMyUserProfileAvatarHandler>("user-profile/avatar")
+		.MapPut(EndpointGroups.MyUserProfile, "avatar", Handle)
 		.WithDescription($"""
 			Uploads a JPEG, PNG or WebP image (multipart/form-data field `file`, at most 5 MB and {AvatarImage.MaxSourceDimension} × {AvatarImage.MaxSourceDimension} px)
 			as the avatar - its center square is stored as a {AvatarImage.Size} × {AvatarImage.Size} px WebP image without metadata.
@@ -43,28 +53,10 @@ internal sealed class ChangeMyUserProfileAvatarEndpoint : IEndpoint
 		.ProducesError(404, "`UserProfile.NotFound`")
 		.ProducesError(413, "`UserProfile.AvatarTooLarge`")
 		.ProducesError(429, "`UserProfile.AvatarChangeLimitReached`");
-}
 
-internal sealed class RemoveMyUserProfileAvatarEndpoint : IEndpoint
-{
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapDelete<RemoveMyUserProfileAvatar, RemoveMyUserProfileAvatarHandler>("user-profile/avatar")
-		.Produces<MyUserProfileReadModel>()
-		.RequireAuthorization()
-		.ProducesError(401, "`UnauthorizedError`")
-		.ProducesError(404, "`UserProfile.NotFound`");
-}
-
-internal sealed class ChangeMyUserProfileAvatarHandler(
-	CommunityDbContext dbContext,
-	AvatarStorage avatarStorage,
-	AvatarUrls avatarUrls,
-	TimeProvider timeProvider
-) : IHttpRequestHandler<ChangeMyUserProfileAvatar>
-{
-	public async Task<IResult> Handle(ChangeMyUserProfileAvatar request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] ChangeMyUserProfileAvatar request, CancellationToken cancellationToken)
 	{
-		var (currentUser, file) = request;
+		var (currentUser, dbContext, avatarStorage, avatarUrls, timeProvider, file) = request;
 
 		if (file is null)
 			return new ErrorResult("UserProfile.InvalidAvatar", "Avatar file (form field `file`) is required.");
@@ -107,15 +99,22 @@ internal sealed class ChangeMyUserProfileAvatarHandler(
 	}
 }
 
-internal sealed class RemoveMyUserProfileAvatarHandler(
-	CommunityDbContext dbContext,
-	AvatarStorage avatarStorage,
-	AvatarUrls avatarUrls,
-	TimeProvider timeProvider
-) : IHttpRequestHandler<RemoveMyUserProfileAvatar>
+internal sealed class RemoveMyUserProfileAvatarEndpoint : IEndpointV2
 {
-	public async Task<IResult> Handle(RemoveMyUserProfileAvatar request, CancellationToken cancellationToken)
+	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
+		.MapDelete(EndpointGroups.MyUserProfile, "avatar", Handle)
+		.Produces<MyUserProfileReadModel>()
+		.RequireAuthorization()
+		.ProducesError(401, "`UnauthorizedError`")
+		.ProducesError(404, "`UserProfile.NotFound`");
+
+	public static async Task<IResult> Handle([AsParameters] RemoveMyUserProfileAvatar request, CancellationToken cancellationToken)
 	{
+		var dbContext = request.DbContext;
+		var avatarStorage = request.AvatarStorage;
+		var avatarUrls = request.AvatarUrls;
+		var timeProvider = request.TimeProvider;
+
 		var currentUserId = request.CurrentUser.Id;
 
 		await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);

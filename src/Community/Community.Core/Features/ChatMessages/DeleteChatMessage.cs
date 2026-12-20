@@ -14,33 +14,29 @@ using Shared.Endpoints.Results;
 
 namespace Community.Core.Features.ChatMessages;
 
-internal record struct DeleteChatMessage(
+internal readonly record struct DeleteChatMessage(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	[FromRoute] ChatMessageId MessageId
-) : IHttpRequest;
+	[FromRoute] ChatMessageId MessageId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier
+);
 
-internal sealed class DeleteChatMessageEndpoint : IEndpoint
+internal sealed class DeleteChatMessageEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapDelete<DeleteChatMessage, DeleteChatMessageHandler>("chats/{chatId:long}/messages/{messageId:long}")
+		.MapDelete(EndpointGroups.ChatMessages, "messages/{messageId:long}", Handle)
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`ChatMessage.Invalid`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`ChatMessage.Forbidden`, `Chat.ReadOnly`")
 		.ProducesError(404, "`ChatMessage.NotFound`");
-}
 
-internal sealed class DeleteChatMessageHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier
-) : IHttpRequestHandler<DeleteChatMessage>
-{
-	public async Task<IResult> Handle(DeleteChatMessage request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] DeleteChatMessage request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, messageId) = request;
+		var (currentUser, chatId, messageId, dbContext, timeProvider, realtimeNotifier) = request;
 
 		var participant = await dbContext.ChatParticipants
 			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))

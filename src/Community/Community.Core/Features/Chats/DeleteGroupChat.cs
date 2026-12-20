@@ -13,32 +13,26 @@ using Shared.Endpoints.Results;
 
 namespace Community.Core.Features.Chats;
 
-internal record struct DeleteGroupChat(
+internal readonly record struct DeleteGroupChat(
 	CurrentUser CurrentUser,
-	[FromRoute] ChatId ChatId
-) : IHttpRequest;
+	[FromRoute] ChatId ChatId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider
+);
 
-internal sealed class DeleteGroupChatEndpoint : IEndpoint
+internal sealed class DeleteGroupChatEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<DeleteGroupChat, DeleteGroupChatHandler>("group-chats/{chatId:long}/delete")
+		.MapPost(EndpointGroups.GroupChats, "{chatId:long}/delete", Handle)
 		.Produces(204)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`GroupChat.Forbidden`")
 		.ProducesError(404, "`GroupChat.NotFound`");
-}
 
-internal sealed class DeleteGroupChatHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider
-) : IHttpRequestHandler<DeleteGroupChat>
-{
-	public async Task<IResult> Handle(
-		DeleteGroupChat request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] DeleteGroupChat request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId) = request;
+		var (currentUser, chatId, dbContext, timeProvider) = request;
 
 		var chatParticipant = await dbContext.ChatParticipants
 			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))

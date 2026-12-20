@@ -27,7 +27,7 @@ public abstract class IntegrationTest(PostgresFixture postgres, AzuriteFixture? 
 
 	private protected async Task<Guid> SendFriendRequest(UserId senderId, UserId receiverId)
 	{
-		var result = await Host.Send(new SendFriendRequest(As(senderId), new SendFriendRequest.Body(receiverId)));
+		var result = await Host.Send(s => new SendFriendRequest(As(senderId), new SendFriendRequest.Body(receiverId), s.FriendshipsService, s.DbContext, s.TimeProvider, s.AvatarUrls));
 		var readModel = ResultAssert.Ok<OutgoingFriendRequestReadModel>(result);
 		Assert.Equal(OutgoingFriendRequestStatus.Sent, readModel.Status);
 		return readModel.Id!.Value;
@@ -36,27 +36,27 @@ public abstract class IntegrationTest(PostgresFixture postgres, AzuriteFixture? 
 	private protected async Task MakeFriends(UserId firstUserId, UserId secondUserId)
 	{
 		var requestId = await SendFriendRequest(firstUserId, secondUserId);
-		ResultAssert.Ok<FriendReadModel>(await Host.Send(new AcceptFriendRequest(As(secondUserId), requestId)));
+		ResultAssert.Ok<FriendReadModel>(await Host.Send(s => new AcceptFriendRequest(As(secondUserId), requestId, s.DbContext, s.FriendshipsService, s.AvatarUrls)));
 	}
 
 	private protected async Task Block(UserId blockerId, UserId blockedId)
-		=> ResultAssert.Ok<BlockedUserReadModel>(await Host.Send(new BlockUser(As(blockerId), new BlockUser.Body(blockedId))));
+		=> ResultAssert.Ok<BlockedUserReadModel>(await Host.Send(s => new BlockUser(As(blockerId), new BlockUser.Body(blockedId), s.DbContext, s.FriendshipsService, s.TimeProvider, s.AvatarUrls)));
 
 	private protected async Task<ChatId> StartDirectChat(UserId firstUserId, UserId secondUserId)
 	{
-		var result = await Host.Send(new GetOrStartDirectChat(As(firstUserId), new GetOrStartDirectChat.Body(secondUserId)));
+		var result = await Host.Send(s => new GetOrStartDirectChat(As(firstUserId), new GetOrStartDirectChat.Body(secondUserId), s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier, s.AvatarUrls));
 		return ResultAssert.Success<ChatReadModel>(result).Id;
 	}
 
 	private protected async Task<ChatId> CreateGroup(UserId ownerId, params UserId[] memberIds)
 	{
-		var result = await Host.Send(new CreateGroupChat(As(ownerId), new CreateGroupChat.Body("Group", [.. memberIds])));
+		var result = await Host.Send(s => new CreateGroupChat(As(ownerId), new CreateGroupChat.Body("Group", [.. memberIds]), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 		return ResultAssert.Created<ChatReadModel>(result).Id;
 	}
 
 	private protected async Task<ChatMessageReadModel> SendMessage(UserId senderId, ChatId chatId, string content = "hello", ChatMessageId? replyTo = null)
 	{
-		var result = await Host.Send(new SendChatMessage(As(senderId), chatId, new SendChatMessage.Body(Guid.NewGuid(), content, replyTo)));
+		var result = await Host.Send(s => new SendChatMessage(As(senderId), chatId, new SendChatMessage.Body(Guid.NewGuid(), content, replyTo), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 		return ResultAssert.Created<ChatMessageReadModel>(result);
 	}
 }

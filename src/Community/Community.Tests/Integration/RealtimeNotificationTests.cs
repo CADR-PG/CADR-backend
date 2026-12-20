@@ -36,7 +36,7 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 		var clientMessageId = Guid.NewGuid();
 
 		var message = ResultAssert.Created<ChatMessageReadModel>(
-			await Host.Send(new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(clientMessageId, "hello", null))));
+			await Host.Send(s => new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(clientMessageId, "hello", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		var (recipients, payload) = Host.Realtime.Single<ChatMessageCreatedEvent>(RealtimeEvents.ChatMessageCreated);
 		AssertRecipients([_alice, _bob], recipients);
@@ -54,8 +54,8 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 		await GivenDirectChat();
 		var body = new SendChatMessage.Body(Guid.NewGuid(), "hello", null);
 
-		ResultAssert.Created<ChatMessageReadModel>(await Host.Send(new SendChatMessage(As(_alice), _chat, body)));
-		ResultAssert.Ok<ChatMessageReadModel>(await Host.Send(new SendChatMessage(As(_alice), _chat, body)));
+		ResultAssert.Created<ChatMessageReadModel>(await Host.Send(s => new SendChatMessage(As(_alice), _chat, body, s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
+		ResultAssert.Ok<ChatMessageReadModel>(await Host.Send(s => new SendChatMessage(As(_alice), _chat, body, s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.Single(Host.Realtime.OfEvent(RealtimeEvents.ChatMessageCreated));
 	}
@@ -65,7 +65,7 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 	{
 		await GivenDirectChat();
 
-		ResultAssert.Error(await Host.Send(new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(Guid.NewGuid(), "  ", null))),
+		ResultAssert.Error(await Host.Send(s => new SendChatMessage(As(_alice), _chat, new SendChatMessage.Body(Guid.NewGuid(), "  ", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)),
 			"Message.EmptyContent", 400);
 
 		Assert.Empty(Host.Realtime.Published);
@@ -78,7 +78,7 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 		var message = await SendMessage(_alice, _chat);
 		Host.Realtime.Clear();
 
-		ResultAssert.Ok<ChatMessageReadModel>(await Host.Send(new EditChatMessage(As(_alice), _chat, message.Id, new EditChatMessage.Body("fixed"))));
+		ResultAssert.Ok<ChatMessageReadModel>(await Host.Send(s => new EditChatMessage(As(_alice), _chat, message.Id, new EditChatMessage.Body("fixed"), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		var (recipients, payload) = Host.Realtime.Single<ChatMessageUpdatedEvent>(RealtimeEvents.ChatMessageUpdated);
 		AssertRecipients([_alice, _bob], recipients);
@@ -95,8 +95,8 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 		var message = await SendMessage(_alice, _chat);
 		Host.Realtime.Clear();
 
-		ResultAssert.NoContent(await Host.Send(new DeleteChatMessage(As(_alice), _chat, message.Id)));
-		ResultAssert.NoContent(await Host.Send(new DeleteChatMessage(As(_alice), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new DeleteChatMessage(As(_alice), _chat, message.Id, s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
+		ResultAssert.NoContent(await Host.Send(s => new DeleteChatMessage(As(_alice), _chat, message.Id, s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
 
 		var (recipients, payload) = Host.Realtime.Single<ChatMessageDeletedEvent>(RealtimeEvents.ChatMessageDeleted);
 		AssertRecipients([_alice, _bob], recipients);
@@ -110,8 +110,8 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 		var message = await SendMessage(_alice, _chat);
 		Host.Realtime.Clear();
 
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(_bob), _chat, message.Id)));
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(_bob), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(_bob), _chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(_bob), _chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
 
 		var (recipients, payload) = Host.Realtime.Single<ChatMessagePinnedEvent>(RealtimeEvents.ChatMessagePinned);
 		AssertRecipients([_alice, _bob], recipients);
@@ -130,11 +130,11 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 	{
 		await GivenDirectChat();
 		var message = await SendMessage(_alice, _chat);
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(_bob), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(_bob), _chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
 		Host.Realtime.Clear();
 
-		ResultAssert.NoContent(await Host.Send(new UnpinChatMessage(As(_alice), _chat, message.Id)));
-		ResultAssert.NoContent(await Host.Send(new UnpinChatMessage(As(_alice), _chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new UnpinChatMessage(As(_alice), _chat, message.Id, s.DbContext, s.RealtimeNotifier)));
+		ResultAssert.NoContent(await Host.Send(s => new UnpinChatMessage(As(_alice), _chat, message.Id, s.DbContext, s.RealtimeNotifier)));
 
 		var (recipients, payload) = Host.Realtime.Single<ChatMessageUnpinnedEvent>(RealtimeEvents.ChatMessageUnpinned);
 		AssertRecipients([_alice, _bob], recipients);
@@ -149,8 +149,8 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 		var second = await SendMessage(_alice, _chat);
 		Host.Realtime.Clear();
 
-		ResultAssert.NoContent(await Host.Send(new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(second.Id))));
-		ResultAssert.NoContent(await Host.Send(new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(first.Id))));
+		ResultAssert.NoContent(await Host.Send(s => new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(second.Id), s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
+		ResultAssert.NoContent(await Host.Send(s => new MarkChatAsRead(As(_bob), _chat, new MarkChatAsRead.Body(first.Id), s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
 
 		var (recipients, payload) = Host.Realtime.Single<ChatReadStateChangedEvent>(RealtimeEvents.ChatReadState);
 		AssertRecipients([_alice, _bob], recipients);
@@ -203,10 +203,10 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 		var newcomer = await Host.CreateUser("Newcomer");
 		var returning = await Host.CreateUser("Returning");
 		var chat = await CreateGroup(owner, member, returning);
-		ResultAssert.NoContent(await Host.Send(new LeaveGroupChat(As(returning), chat)));
+		ResultAssert.NoContent(await Host.Send(s => new LeaveGroupChat(As(returning), chat, s.DbContext, s.TimeProvider)));
 		Host.Realtime.Clear();
 
-		await Host.Send(new AddGroupChatMembers(As(owner), chat, new AddGroupChatMembers.Body([newcomer, returning, member])));
+		await Host.Send(s => new AddGroupChatMembers(As(owner), chat, new AddGroupChatMembers.Body([newcomer, returning, member]), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		var notifications = Host.Realtime.OfEvent(RealtimeEvents.ChatJoined);
 		AssertRecipients([newcomer, returning], notifications.Select(notification => Assert.Single(notification.RecipientIds)));
@@ -220,7 +220,7 @@ public sealed class RealtimeNotificationTests(PostgresFixture postgres) : Integr
 		var member = await Host.CreateUser("Member");
 		var leaver = await Host.CreateUser("Leaver");
 		var chat = await CreateGroup(owner, member, leaver);
-		ResultAssert.NoContent(await Host.Send(new LeaveGroupChat(As(leaver), chat)));
+		ResultAssert.NoContent(await Host.Send(s => new LeaveGroupChat(As(leaver), chat, s.DbContext, s.TimeProvider)));
 		Host.Realtime.Clear();
 
 		await SendMessage(member, chat);

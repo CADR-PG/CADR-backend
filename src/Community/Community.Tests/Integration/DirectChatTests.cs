@@ -18,9 +18,9 @@ public sealed class DirectChatTests(PostgresFixture postgres) : IntegrationTest(
 		await MakeFriends(alice, bob);
 
 		var created = ResultAssert.Created<ChatReadModel>(
-			await Host.Send(new GetOrStartDirectChat(As(alice), new GetOrStartDirectChat.Body(bob))));
+			await Host.Send(s => new GetOrStartDirectChat(As(alice), new GetOrStartDirectChat.Body(bob), s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier, s.AvatarUrls)));
 		var existing = ResultAssert.Ok<ChatReadModel>(
-			await Host.Send(new GetOrStartDirectChat(As(bob), new GetOrStartDirectChat.Body(alice))));
+			await Host.Send(s => new GetOrStartDirectChat(As(bob), new GetOrStartDirectChat.Body(alice), s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier, s.AvatarUrls)));
 
 		Assert.Equal(created.Id, existing.Id);
 		Assert.Equal(ChatType.Direct, created.Type);
@@ -34,7 +34,7 @@ public sealed class DirectChatTests(PostgresFixture postgres) : IntegrationTest(
 	{
 		var alice = await Host.CreateUser("Alice");
 
-		var result = await Host.Send(new GetOrStartDirectChat(As(alice), new GetOrStartDirectChat.Body(alice)));
+		var result = await Host.Send(s => new GetOrStartDirectChat(As(alice), new GetOrStartDirectChat.Body(alice), s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "DirectChat.InvalidUser", 400);
 	}
@@ -45,7 +45,7 @@ public sealed class DirectChatTests(PostgresFixture postgres) : IntegrationTest(
 		var alice = await Host.CreateUser("Alice");
 		var bob = await Host.CreateUser("Bob");
 
-		var result = await Host.Send(new GetOrStartDirectChat(As(alice), new GetOrStartDirectChat.Body(bob)));
+		var result = await Host.Send(s => new GetOrStartDirectChat(As(alice), new GetOrStartDirectChat.Body(bob), s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier, s.AvatarUrls));
 
 		ResultAssert.Error(result, "DirectChat.NotFriends", 400);
 		Assert.False(await Host.Query(db => db.Chats.AnyAsync(chat =>
@@ -61,9 +61,9 @@ public sealed class DirectChatTests(PostgresFixture postgres) : IntegrationTest(
 		await MakeFriends(alice, bob);
 		var chatId = await StartDirectChat(alice, bob);
 
-		ResultAssert.Error(await Host.Send(new GetChatById(As(carol), chatId)), "Chat.NotFound", 404);
+		ResultAssert.Error(await Host.Send(s => new GetChatById(As(carol), chatId, s.DbContext, s.AvatarUrls)), "Chat.NotFound", 404);
 		ResultAssert.Error(
-			await Host.Send(new SendChatMessage(As(carol), chatId, new SendChatMessage.Body(Guid.NewGuid(), "hi", null))),
+			await Host.Send(s => new SendChatMessage(As(carol), chatId, new SendChatMessage.Body(Guid.NewGuid(), "hi", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)),
 			"Chat.NotFound", 404);
 	}
 
@@ -78,17 +78,17 @@ public sealed class DirectChatTests(PostgresFixture postgres) : IntegrationTest(
 
 		await Block(alice, bob);
 
-		Assert.True(ResultAssert.Ok<ChatReadModel>(await Host.Send(new GetChatById(As(bob), chatId))).IsReadOnly);
+		Assert.True(ResultAssert.Ok<ChatReadModel>(await Host.Send(s => new GetChatById(As(bob), chatId, s.DbContext, s.AvatarUrls))).IsReadOnly);
 		ResultAssert.Error(
-			await Host.Send(new SendChatMessage(As(bob), chatId, new SendChatMessage.Body(Guid.NewGuid(), "hi", null))),
+			await Host.Send(s => new SendChatMessage(As(bob), chatId, new SendChatMessage.Body(Guid.NewGuid(), "hi", null), s.DbContext, s.IdProvider, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)),
 			"Chat.ReadOnly", 403);
 		ResultAssert.Error(
-			await Host.Send(new EditChatMessage(As(alice), chatId, message.Id, new EditChatMessage.Body("edited"))),
+			await Host.Send(s => new EditChatMessage(As(alice), chatId, message.Id, new EditChatMessage.Body("edited"), s.DbContext, s.TimeProvider, s.RealtimeNotifier, s.AvatarUrls)),
 			"Chat.ReadOnly", 403);
 
-		ResultAssert.NoContent(await Host.Send(new UnblockUser(As(alice), new UnblockUser.Body(bob))));
+		ResultAssert.NoContent(await Host.Send(s => new UnblockUser(As(alice), new UnblockUser.Body(bob), s.DbContext)));
 
-		Assert.True(ResultAssert.Ok<ChatReadModel>(await Host.Send(new GetChatById(As(alice), chatId))).IsReadOnly);
+		Assert.True(ResultAssert.Ok<ChatReadModel>(await Host.Send(s => new GetChatById(As(alice), chatId, s.DbContext, s.AvatarUrls))).IsReadOnly);
 	}
 
 	[Fact]
@@ -99,11 +99,11 @@ public sealed class DirectChatTests(PostgresFixture postgres) : IntegrationTest(
 		await MakeFriends(alice, bob);
 		var chatId = await StartDirectChat(alice, bob);
 		await Block(alice, bob);
-		ResultAssert.NoContent(await Host.Send(new UnblockUser(As(alice), new UnblockUser.Body(bob))));
+		ResultAssert.NoContent(await Host.Send(s => new UnblockUser(As(alice), new UnblockUser.Body(bob), s.DbContext)));
 
 		await MakeFriends(alice, bob);
 
-		Assert.False(ResultAssert.Ok<ChatReadModel>(await Host.Send(new GetChatById(As(alice), chatId))).IsReadOnly);
+		Assert.False(ResultAssert.Ok<ChatReadModel>(await Host.Send(s => new GetChatById(As(alice), chatId, s.DbContext, s.AvatarUrls))).IsReadOnly);
 		await SendMessage(bob, chatId, "we're back");
 	}
 
@@ -117,8 +117,8 @@ public sealed class DirectChatTests(PostgresFixture postgres) : IntegrationTest(
 		var message = await SendMessage(alice, chatId);
 		await Block(bob, alice);
 
-		ResultAssert.NoContent(await Host.Send(new MarkChatAsRead(As(bob), chatId, new MarkChatAsRead.Body(message.Id))));
-		var messages = ResultAssert.Ok<GetChatMessagesResponse>(await Host.Send(new GetChatMessages(As(bob), chatId, null, null, null, null)));
+		ResultAssert.NoContent(await Host.Send(s => new MarkChatAsRead(As(bob), chatId, new MarkChatAsRead.Body(message.Id), s.DbContext, s.TimeProvider, s.RealtimeNotifier)));
+		var messages = ResultAssert.Ok<GetChatMessagesResponse>(await Host.Send(s => new GetChatMessages(As(bob), chatId, null, null, null, null, s.DbContext, s.AvatarUrls)));
 		Assert.Contains(messages.Messages, m => m.Id == message.Id);
 	}
 }

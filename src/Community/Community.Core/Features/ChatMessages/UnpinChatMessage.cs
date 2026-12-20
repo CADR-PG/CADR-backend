@@ -17,31 +17,27 @@ using Shared.Services;
 
 namespace Community.Core.Features.ChatMessages;
 
-internal record struct UnpinChatMessage(
+internal readonly record struct UnpinChatMessage(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	[FromRoute] ChatMessageId MessageId
-) : IHttpRequest;
+	[FromRoute] ChatMessageId MessageId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier
+);
 
-internal sealed class UnpinChatMessageEndpoint : IEndpoint
+internal sealed class UnpinChatMessageEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<UnpinChatMessage, UnpinChatMessageHandler>("chats/{chatId:long}/pinned-messages/{messageId:long}/unpin")
+		.MapPost(EndpointGroups.ChatMessages, "pinned-messages/{messageId:long}/unpin", Handle)
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`UnpinChatMessage.Forbidden`, `Chat.ReadOnly`")
 		.ProducesError(404, "`Chat.NotFound`");
-}
 
-internal sealed class UnpinChatMessageHandler(
-	CommunityDbContext dbContext,
-	ChatRealtimeNotifier realtimeNotifier
-) : IHttpRequestHandler<UnpinChatMessage>
-{
-	public async Task<IResult> Handle(UnpinChatMessage request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] UnpinChatMessage request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, messageId) = request;
+		var (currentUser, chatId, messageId, dbContext, realtimeNotifier) = request;
 
 		var participant = await dbContext.ChatParticipants
 			.AsNoTracking()

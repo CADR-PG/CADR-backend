@@ -4,6 +4,7 @@ using Community.Core.Entities.UserSettings;
 using Community.Core.Features.UserProfiles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
@@ -26,44 +27,33 @@ internal sealed class UserSettingsReadModel
 		settings => new UserSettingsReadModel { GroupInvitePolicy = settings.GroupInvitePolicy };
 }
 
-internal record struct GetUserSettings(CurrentUser CurrentUser) : IHttpRequest;
-
-internal record struct UpdateUserSettings(
+internal readonly record struct GetUserSettings(
 	CurrentUser CurrentUser,
-	UpdateUserSettings.Body Payload
-) : IHttpRequest
+	[FromServices] CommunityDbContext DbContext
+);
+
+internal readonly record struct UpdateUserSettings(
+	CurrentUser CurrentUser,
+	UpdateUserSettings.Body Payload,
+	[FromServices] CommunityDbContext DbContext
+)
 {
 	internal sealed record Body([property: Required][property: EnumDataType(typeof(GroupInvitePolicy))] GroupInvitePolicy? GroupInvitePolicy);
 }
 
-internal sealed class GetUserSettingsEndpoint : IEndpoint
+internal sealed class GetUserSettingsEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetUserSettings, GetUserSettingsHandler>("user-settings")
+		.MapGet(EndpointGroups.UserSettings, Handle)
 		.Produces<UserSettingsReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`UserProfile.NotFound`");
-}
 
-internal sealed class UpdateUserSettingsEndpoint : IEndpoint
-{
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPut<UpdateUserSettings, UpdateUserSettingsHandler>("user-settings")
-		.AddDataAnnotationsValidation<UpdateUserSettings.Body>()
-		.Produces<UserSettingsReadModel>()
-		.RequireAuthorization()
-		.ProducesError(400, "`ValidationError`")
-		.ProducesError(401, "`UnauthorizedError`")
-		.ProducesError(404, "`UserProfile.NotFound`");
-}
-
-internal sealed class GetUserSettingsHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<GetUserSettings>
-{
-	public async Task<IResult> Handle(GetUserSettings request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetUserSettings request, CancellationToken cancellationToken)
 	{
+		var dbContext = request.DbContext;
+
 		// Settings belong to the user profile (FK with cascade delete) - no profile, no settings.
 		if (!await dbContext.UserProfiles.AnyAsync(profile => profile.UserId == request.CurrentUser.Id, cancellationToken))
 			return UserProfileErrors.NotFound();
@@ -78,13 +68,20 @@ internal sealed class GetUserSettingsHandler(
 	}
 }
 
-internal sealed class UpdateUserSettingsHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<UpdateUserSettings>
+internal sealed class UpdateUserSettingsEndpoint : IEndpointV2
 {
-	public async Task<IResult> Handle(UpdateUserSettings request, CancellationToken cancellationToken)
+	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
+		.MapPut(EndpointGroups.UserSettings, Handle)
+		.AddDataAnnotationsValidation<UpdateUserSettings.Body>()
+		.Produces<UserSettingsReadModel>()
+		.RequireAuthorization()
+		.ProducesError(400, "`ValidationError`")
+		.ProducesError(401, "`UnauthorizedError`")
+		.ProducesError(404, "`UserProfile.NotFound`");
+
+	public static async Task<IResult> Handle([AsParameters] UpdateUserSettings request, CancellationToken cancellationToken)
 	{
-		var (currentUser, payload) = request;
+		var (currentUser, payload, dbContext) = request;
 
 		// Settings belong to the user profile (FK with cascade delete) - no profile, no settings.
 		if (!await dbContext.UserProfiles.AnyAsync(profile => profile.UserId == currentUser.Id, cancellationToken))

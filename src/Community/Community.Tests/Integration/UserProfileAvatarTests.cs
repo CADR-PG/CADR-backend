@@ -62,7 +62,7 @@ public sealed class UserProfileAvatarTests(PostgresFixture postgres, AzuriteFixt
 		Assert.Equal(first!.GetLeftPart(UriPartial.Path), second!.GetLeftPart(UriPartial.Path));
 		Assert.NotEqual(firstETag, (await blob.GetPropertiesAsync()).Value.ETag);
 		Assert.Single(_container.GetBlobs(BlobTraits.None, BlobStates.None, $"{userId}", CancellationToken.None));
-		Assert.Equal(second, ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new GetMyUserProfile(As(userId)))).AvatarUrl);
+		Assert.Equal(second, ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new GetMyUserProfile(As(userId), s.DbContext, s.TimeProvider, s.AvatarUrls))).AvatarUrl);
 	}
 
 	[Fact]
@@ -72,12 +72,12 @@ public sealed class UserProfileAvatarTests(PostgresFixture postgres, AzuriteFixt
 		for (var change = 1; change <= UserProfile.MaxAvatarChangesPerDay; change++)
 			Assert.Equal(UserProfile.MaxAvatarChangesPerDay - change, (await ChangeAvatar(userId)).AvatarChangeLimit.RemainingEdits);
 
-		var limited = await Host.Send(new ChangeMyUserProfileAvatar(As(userId), TestImages.AsFormFile(TestImages.Create(10, 10))));
+		var limited = await Host.Send(s => new ChangeMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider, TestImages.AsFormFile(TestImages.Create(10, 10))));
 		var error = ResultAssert.Error(limited, "UserProfile.AvatarChangeLimitReached", 429);
 		Assert.Contains(error.Details!, detail => detail.Context == "resetsAt");
 
 		// removing is not limited and does not restore the limit
-		var removed = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new RemoveMyUserProfileAvatar(As(userId))));
+		var removed = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new RemoveMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider)));
 		Assert.Equal(0, removed.AvatarChangeLimit.RemainingEdits);
 		Assert.Equal(UserProfile.MaxEditsPerDay, removed.EditLimit.RemainingEdits);
 
@@ -91,11 +91,11 @@ public sealed class UserProfileAvatarTests(PostgresFixture postgres, AzuriteFixt
 		var userId = await Host.CreateUser("Alice");
 		await ChangeAvatar(userId);
 
-		var removed = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new RemoveMyUserProfileAvatar(As(userId))));
+		var removed = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new RemoveMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider)));
 		Assert.Null(removed.AvatarUrl);
 		Assert.False(await _container.GetBlobClient($"{userId}.webp").ExistsAsync());
 
-		Assert.Null(ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new RemoveMyUserProfileAvatar(As(userId)))).AvatarUrl);
+		Assert.Null(ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new RemoveMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider))).AvatarUrl);
 	}
 
 	[Fact]
@@ -103,15 +103,15 @@ public sealed class UserProfileAvatarTests(PostgresFixture postgres, AzuriteFixt
 	{
 		var userId = await Host.CreateUser("Alice");
 
-		ResultAssert.Error(await Host.Send(new ChangeMyUserProfileAvatar(As(userId), null)), "UserProfile.InvalidAvatar", 400);
-		ResultAssert.Error(await Host.Send(new ChangeMyUserProfileAvatar(As(userId), TestImages.AsFormFile(TestImages.Gif, "avatar.gif"))),
+		ResultAssert.Error(await Host.Send(s => new ChangeMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider, null)), "UserProfile.InvalidAvatar", 400);
+		ResultAssert.Error(await Host.Send(s => new ChangeMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider, TestImages.AsFormFile(TestImages.Gif, "avatar.gif"))),
 			"UserProfile.InvalidAvatar", 400);
-		ResultAssert.Error(await Host.Send(new ChangeMyUserProfileAvatar(As(userId), TestImages.AsFormFile(TestImages.Create(AvatarImage.MaxSourceDimension + 1, 1)))),
+		ResultAssert.Error(await Host.Send(s => new ChangeMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider, TestImages.AsFormFile(TestImages.Create(AvatarImage.MaxSourceDimension + 1, 1)))),
 			"UserProfile.InvalidAvatar", 400);
-		ResultAssert.Error(await Host.Send(new ChangeMyUserProfileAvatar(As(userId), new FormFile(Stream.Null, 0, AvatarImage.MaxFileSize + 1, "file", "avatar.png"))),
+		ResultAssert.Error(await Host.Send(s => new ChangeMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider, new FormFile(Stream.Null, 0, AvatarImage.MaxFileSize + 1, "file", "avatar.png"))),
 			"UserProfile.AvatarTooLarge", 413);
 
-		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(new GetMyUserProfile(As(userId))));
+		var profile = ResultAssert.Ok<MyUserProfileReadModel>(await Host.Send(s => new GetMyUserProfile(As(userId), s.DbContext, s.TimeProvider, s.AvatarUrls)));
 		Assert.Null(profile.AvatarUrl);
 		Assert.Equal(UserProfile.MaxAvatarChangesPerDay, profile.AvatarChangeLimit.RemainingEdits);
 	}
@@ -131,36 +131,36 @@ public sealed class UserProfileAvatarTests(PostgresFixture postgres, AzuriteFixt
 		await Block(dave, alice);
 		var chat = await StartDirectChat(bob, alice);
 		var message = await SendMessage(alice, chat);
-		ResultAssert.NoContent(await Host.Send(new PinChatMessage(As(bob), chat, message.Id)));
+		ResultAssert.NoContent(await Host.Send(s => new PinChatMessage(As(bob), chat, message.Id, s.DbContext, s.TimeProvider, s.IdProvider, s.RealtimeNotifier)));
 
 		Assert.Equal(avatar, message.Sender.AvatarUrl);
 		Assert.Equal(avatar, Profile(ResultAssert.Ok<OffsetPaginated<UserProfileSummaryReadModel>>(
-			await Host.Send(new GetPaginatedUserProfiles(As(bob), marker))).Items, alice).AvatarUrl);
+			await Host.Send(s => new GetPaginatedUserProfiles(As(bob), marker, s.DbContext, s.AvatarUrls))).Items, alice).AvatarUrl);
 		Assert.Null(Profile(ResultAssert.Ok<OffsetPaginated<UserProfileSummaryReadModel>>(
-			await Host.Send(new GetPaginatedUserProfiles(As(alice), marker))).Items, bob).AvatarUrl);
+			await Host.Send(s => new GetPaginatedUserProfiles(As(alice), marker, s.DbContext, s.AvatarUrls))).Items, bob).AvatarUrl);
 		Assert.Equal(avatar, Assert.Single(ResultAssert.Ok<OffsetPaginated<FriendReadModel>>(
-			await Host.Send(new GetFriends(As(bob), null, null))).Items).Profile.AvatarUrl);
+			await Host.Send(s => new GetFriends(As(bob), null, null, s.DbContext, s.AvatarUrls))).Items).Profile.AvatarUrl);
 		Assert.Equal(avatar, Assert.Single(ResultAssert.Ok<OffsetPaginated<IncomingFriendRequestReadModel>>(
-			await Host.Send(new GetIncomingFriendRequests(As(carol), null, null))).Items).Profile.AvatarUrl);
+			await Host.Send(s => new GetIncomingFriendRequests(As(carol), null, null, s.DbContext, s.AvatarUrls))).Items).Profile.AvatarUrl);
 		Assert.Equal(avatar, Assert.Single(ResultAssert.Ok<OffsetPaginated<BlockedUserReadModel>>(
-			await Host.Send(new GetBlockedUsers(As(dave), null, null))).Items).Profile.AvatarUrl);
+			await Host.Send(s => new GetBlockedUsers(As(dave), null, null, s.DbContext, s.AvatarUrls))).Items).Profile.AvatarUrl);
 		Assert.Equal(avatar, Assert.Single(ResultAssert.Ok<OffsetPaginated<ChatReadModel>>(
-			await Host.Send(new GetPaginatedChats(As(bob), null))).Items).Counterpart!.AvatarUrl);
+			await Host.Send(s => new GetPaginatedChats(As(bob), null, s.DbContext, s.AvatarUrls))).Items).Counterpart!.AvatarUrl);
 		Assert.Equal(avatar, Assert.Single(ResultAssert.Ok<Listed<ChatParticipantReadModel>>(
-			await Host.Send(new GetChatParticipants(As(bob), chat))).Items, participant => participant.Profile.UserId == alice.Value).Profile.AvatarUrl);
+			await Host.Send(s => new GetChatParticipants(As(bob), chat, s.DbContext, s.AvatarUrls))).Items, participant => participant.Profile.UserId == alice.Value).Profile.AvatarUrl);
 
-		var messages = ResultAssert.Ok<GetChatMessagesResponse>(await Host.Send(new GetChatMessages(As(bob), chat, null, null, null, null)));
+		var messages = ResultAssert.Ok<GetChatMessagesResponse>(await Host.Send(s => new GetChatMessages(As(bob), chat, null, null, null, null, s.DbContext, s.AvatarUrls)));
 		Assert.All(messages.Messages.Where(chatMessage => chatMessage.SenderId == alice), chatMessage => Assert.Equal(avatar, chatMessage.Sender.AvatarUrl));
 		Assert.Equal(avatar, Profile(messages.Senders, alice).AvatarUrl);
 
 		var pin = Assert.Single(ResultAssert.Ok<CursorPaginated<ChatMessagePinReadModel>>(
-			await Host.Send(new GetPinnedMessages(As(bob), chat, null, null, null))).Items);
+			await Host.Send(s => new GetPinnedMessages(As(bob), chat, null, null, null, s.DbContext, s.AvatarUrls))).Items);
 		Assert.Equal(avatar, pin.Message.Sender.AvatarUrl);
 	}
 
 	private async Task<MyUserProfileReadModel> ChangeAvatar(UserId userId)
 		=> ResultAssert.Ok<MyUserProfileReadModel>(
-			await Host.Send(new ChangeMyUserProfileAvatar(As(userId), TestImages.AsFormFile(TestImages.Create(600, 400)))));
+			await Host.Send(s => new ChangeMyUserProfileAvatar(As(userId), s.DbContext, s.AvatarStorage, s.AvatarUrls, s.TimeProvider, TestImages.AsFormFile(TestImages.Create(600, 400)))));
 
 	private static UserProfileSummaryReadModel Profile(IEnumerable<UserProfileSummaryReadModel> profiles, UserId userId)
 		=> Assert.Single(profiles, profile => profile.UserId == userId.Value);

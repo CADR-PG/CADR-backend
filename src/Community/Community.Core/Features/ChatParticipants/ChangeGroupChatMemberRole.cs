@@ -14,55 +14,47 @@ using Shared.ValueObjects;
 
 namespace Community.Core.Features.ChatParticipants;
 
-internal record struct PromoteGroupChatMember(
+internal readonly record struct PromoteGroupChatMember(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	[FromRoute] UserId MemberId
-) : IHttpRequest;
+	[FromRoute] UserId MemberId,
+	[FromServices] CommunityDbContext DbContext
+);
 
-internal record struct DemoteGroupChatMember(
+internal readonly record struct DemoteGroupChatMember(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	[FromRoute] UserId MemberId
-) : IHttpRequest;
+	[FromRoute] UserId MemberId,
+	[FromServices] CommunityDbContext DbContext
+);
 
-internal sealed class PromoteGroupChatMemberEndpoint : IEndpoint
+internal sealed class PromoteGroupChatMemberEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<PromoteGroupChatMember, PromoteGroupChatMemberHandler>("group-chats/{chatId:long}/members/{memberId:guid}/promote")
+		.MapPost(EndpointGroups.GroupChatParticipants, "{chatId:long}/members/{memberId:guid}/promote", Handle)
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`GroupChat.Forbidden`")
 		.ProducesError(404, "`GroupChat.NotFound`, `GroupChat.MemberNotFound`");
+
+	public static Task<IResult> Handle([AsParameters] PromoteGroupChatMember request, CancellationToken cancellationToken)
+		=> GroupChatMemberRoleChanger.Change(request.DbContext, request.CurrentUser, request.ChatId, request.MemberId, ChatParticipantRole.Admin, cancellationToken);
 }
 
-internal sealed class DemoteGroupChatMemberEndpoint : IEndpoint
+internal sealed class DemoteGroupChatMemberEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<DemoteGroupChatMember, DemoteGroupChatMemberHandler>("group-chats/{chatId:long}/members/{memberId:guid}/demote")
+		.MapPost(EndpointGroups.GroupChatParticipants, "{chatId:long}/members/{memberId:guid}/demote", Handle)
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(400, "`GroupChat.LastAdmin`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`GroupChat.Forbidden`")
 		.ProducesError(404, "`GroupChat.NotFound`, `GroupChat.MemberNotFound`");
-}
 
-internal sealed class PromoteGroupChatMemberHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<PromoteGroupChatMember>
-{
-	public Task<IResult> Handle(PromoteGroupChatMember request, CancellationToken cancellationToken)
-		=> GroupChatMemberRoleChanger.Change(dbContext, request.CurrentUser, request.ChatId, request.MemberId, ChatParticipantRole.Admin, cancellationToken);
-}
-
-internal sealed class DemoteGroupChatMemberHandler(
-	CommunityDbContext dbContext
-) : IHttpRequestHandler<DemoteGroupChatMember>
-{
-	public Task<IResult> Handle(DemoteGroupChatMember request, CancellationToken cancellationToken)
-		=> GroupChatMemberRoleChanger.Change(dbContext, request.CurrentUser, request.ChatId, request.MemberId, ChatParticipantRole.Member, cancellationToken);
+	public static Task<IResult> Handle([AsParameters] DemoteGroupChatMember request, CancellationToken cancellationToken)
+		=> GroupChatMemberRoleChanger.Change(request.DbContext, request.CurrentUser, request.ChatId, request.MemberId, ChatParticipantRole.Member, cancellationToken);
 }
 
 internal static class GroupChatMemberRoleChanger

@@ -7,6 +7,7 @@ using Community.Core.Models.Chats;
 using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
@@ -19,43 +20,37 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.Chats;
 
-internal record struct CreateGroupChat(
+internal readonly record struct CreateGroupChat(
 	CurrentUser CurrentUser,
-	CreateGroupChat.Body Payload
-) : IHttpRequest
+	CreateGroupChat.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] ISnowflakeIdProvider IdProvider,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier,
+	[FromServices] AvatarUrls AvatarUrls
+)
 {
 	internal sealed record Body(
 		[property: Required][property: MaxLength(ChatConfiguration.MaxNameLength)] string Name,
-		[property: MaxLength(CreateGroupChatHandler.MaxMembers)] List<UserId>? MemberIds
+		[property: MaxLength(CreateGroupChatEndpoint.MaxMembers)] List<UserId>? MemberIds
 	);
 }
 
-internal sealed class CreateGroupChatEndpoint : IEndpoint
+internal sealed class CreateGroupChatEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<CreateGroupChat, CreateGroupChatHandler>("group-chats")
+		.MapPost(EndpointGroups.GroupChats, Handle)
 		.AddDataAnnotationsValidation<CreateGroupChat.Body>()
 		.Produces<ChatReadModel>(StatusCodes.Status201Created)
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`, `GroupChat.InvalidName`, `GroupChat.TooManyMembers`")
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class CreateGroupChatHandler(
-	CommunityDbContext dbContext,
-	ISnowflakeIdProvider idProvider,
-	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<CreateGroupChat>
-{
 	public const int MaxMembers = 10;
 
-	public async Task<IResult> Handle(
-		CreateGroupChat request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] CreateGroupChat request, CancellationToken cancellationToken)
 	{
-		var (currentUser, payload) = request;
+		var (currentUser, payload, dbContext, idProvider, timeProvider, realtimeNotifier, avatarUrls) = request;
 
 		var name = payload.Name.Trim();
 		if (name.Length == 0)

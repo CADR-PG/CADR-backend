@@ -21,11 +21,16 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.ChatMessages;
 
-internal record struct SendChatMessage(
+internal readonly record struct SendChatMessage(
 	CurrentUser CurrentUser,
 	[FromRoute] ChatId ChatId,
-	SendChatMessage.Body Payload
-) : IHttpRequest
+	SendChatMessage.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] ISnowflakeIdProvider IdProvider,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier,
+	[FromServices] AvatarUrls AvatarUrls
+)
 {
 	internal sealed record Body(
 		Guid ClientMessageId,
@@ -34,10 +39,10 @@ internal record struct SendChatMessage(
 	);
 }
 
-internal sealed class SendChatMessageEndpoint : IEndpoint
+internal sealed class SendChatMessageEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<SendChatMessage, SendChatMessageHandler>("chats/{chatId:long}/send-message")
+		.MapPost(EndpointGroups.ChatMessages, "send-message", Handle)
 		.AddDataAnnotationsValidation<SendChatMessage.Body>()
 		.Produces<ChatMessageReadModel>(StatusCodes.Status201Created)
 		.Produces<ChatMessageReadModel>()
@@ -46,21 +51,10 @@ internal sealed class SendChatMessageEndpoint : IEndpoint
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`Chat.ReadOnly`")
 		.ProducesError(404, "`Chat.NotFound`");
-}
 
-internal sealed class SendChatMessageHandler(
-	CommunityDbContext dbContext,
-	ISnowflakeIdProvider idProvider,
-	TimeProvider timeProvider,
-	ChatRealtimeNotifier realtimeNotifier,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<SendChatMessage>
-{
-	public async Task<IResult> Handle(
-		SendChatMessage request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] SendChatMessage request, CancellationToken cancellationToken)
 	{
-		var (currentUser, chatId, payload) = request;
+		var (currentUser, chatId, payload, dbContext, idProvider, timeProvider, realtimeNotifier, avatarUrls) = request;
 
 		var content = payload.Content.Trim();
 		if (content.Length == 0)
@@ -75,7 +69,7 @@ internal sealed class SendChatMessageHandler(
 		if (participant is null)
 			return new ErrorResult("Chat.NotFound", "Chat not found.", 404);
 
-		var existing = await FindByClientMessageId(chatId, currentUser.Id, payload.ClientMessageId, cancellationToken);
+		var existing = await FindByClientMessageId();
 		if (existing is not null) return Results.Ok(existing);
 
 		if (await dbContext.IsChatReadOnly(chatId, cancellationToken))
@@ -106,7 +100,7 @@ internal sealed class SendChatMessageHandler(
 		catch (DbUpdateException exception) when (exception.IsUniqueViolation())
 		{
 			dbContext.ChangeTracker.Clear();
-			existing = await FindByClientMessageId(chatId, currentUser.Id, payload.ClientMessageId, cancellationToken);
+			existing = await FindByClientMessageId();
 			return Results.Ok(existing);
 		}
 
@@ -120,14 +114,14 @@ internal sealed class SendChatMessageHandler(
 			new ChatMessageCreatedEvent(chatId, payload.ClientMessageId, readModel));
 
 		return Results.Created($"chats/{chatId}/messages/{message.Id}", readModel);
-	}
 
-	private Task<ChatMessageReadModel?> FindByClientMessageId(ChatId chatId, UserId senderId, Guid clientMessageId, CancellationToken cancellationToken)
-		=> dbContext.ChatMessages
-			.AsNoTracking()
-			.Where(chatMessage => chatMessage.ChatId == chatId
-								  && chatMessage.SenderId == senderId
-								  && chatMessage.ClientMessageId == clientMessageId)
-			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
-			.FirstOrDefaultAsync(cancellationToken);
+		Task<ChatMessageReadModel?> FindByClientMessageId()
+			=> dbContext.ChatMessages
+				.AsNoTracking()
+				.Where(chatMessage => chatMessage.ChatId == chatId
+									  && chatMessage.SenderId == currentUser.Id
+									  && chatMessage.ClientMessageId == payload.ClientMessageId)
+				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
+				.FirstOrDefaultAsync(cancellationToken);
+	}
 }

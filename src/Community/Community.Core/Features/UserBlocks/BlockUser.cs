@@ -18,37 +18,31 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.UserBlocks;
 
-internal record struct BlockUser(
+internal readonly record struct BlockUser(
 	CurrentUser CurrentUser,
-	[FromBody] BlockUser.Body Payload
-) : IHttpRequest
+	[FromBody] BlockUser.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] FriendshipsService FriendshipsService,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] AvatarUrls AvatarUrls
+)
 {
 	internal sealed record Body([property: Required] UserId? UserId);
 }
 
-internal sealed class BlockUserEndpoint : IEndpoint
+internal sealed class BlockUserEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<BlockUser, BlockUserHandler>("blocked-users/block")
+		.MapPost(EndpointGroups.UserBlocks, "block", Handle)
 		.AddDataAnnotationsValidation<BlockUser.Body>()
 		.Produces<BlockedUserReadModel>()
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`, `UserBlock.InvalidUser`, `ProfileNotFound`")
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class BlockUserHandler(
-	CommunityDbContext dbContext,
-	FriendshipsService friendshipsService,
-	TimeProvider timeProvider,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<BlockUser>
-{
-	public async Task<IResult> Handle(
-		BlockUser request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] BlockUser request, CancellationToken cancellationToken)
 	{
-		var (currentUser, payload) = request;
+		var (currentUser, payload, dbContext, friendshipsService, timeProvider, avatarUrls) = request;
 		var blockedUserId = payload.UserId!.Value;
 
 		if (blockedUserId == currentUser.Id)

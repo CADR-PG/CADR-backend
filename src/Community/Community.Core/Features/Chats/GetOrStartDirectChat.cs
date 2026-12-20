@@ -6,6 +6,7 @@ using Community.Core.Models.Chats;
 using Community.Core.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
@@ -18,39 +19,33 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Community.Core.Features.Chats;
 
-internal record struct GetOrStartDirectChat(
+internal readonly record struct GetOrStartDirectChat(
 	CurrentUser CurrentUser,
-	GetOrStartDirectChat.Body Payload
-) : IHttpRequest
+	GetOrStartDirectChat.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ISnowflakeIdProvider IdProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier,
+	[FromServices] AvatarUrls AvatarUrls
+)
 {
 	internal sealed record Body([property: Required] UserId? UserId);
 }
 
-internal sealed class GetOrStartDirectChatEndpoint : IEndpoint
+internal sealed class GetOrStartDirectChatEndpoint : IEndpointV2
 {
 	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<GetOrStartDirectChat, GetOrStartDirectChatHandler>("direct-chats")
+		.MapPost(EndpointGroups.DirectChats, Handle)
 		.AddDataAnnotationsValidation<GetOrStartDirectChat.Body>()
 		.Produces<ChatReadModel>()
 		.Produces<ChatReadModel>(StatusCodes.Status201Created)
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`, `DirectChat.InvalidUser`, `DirectChat.NotFriends`")
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class GetOrStartDirectChatHandler(
-	CommunityDbContext dbContext,
-	TimeProvider timeProvider,
-	ISnowflakeIdProvider idProvider,
-	ChatRealtimeNotifier realtimeNotifier,
-	AvatarUrls avatarUrls
-) : IHttpRequestHandler<GetOrStartDirectChat>
-{
-	public async Task<IResult> Handle(
-		GetOrStartDirectChat request,
-		CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetOrStartDirectChat request, CancellationToken cancellationToken)
 	{
-		var (currentUser, payload) = request;
+		var (currentUser, payload, dbContext, timeProvider, idProvider, realtimeNotifier, avatarUrls) = request;
 
 		var currentChatterId = currentUser.Id;
 		var secondChatterId = payload.UserId!.Value;

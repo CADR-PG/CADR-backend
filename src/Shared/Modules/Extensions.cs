@@ -64,12 +64,19 @@ public static class Extensions
 		var invoker = typeof(Endpoints.Extensions)
 			.GetMethod(nameof(Endpoints.Extensions.Map), BindingFlags.Public | BindingFlags.Static)!;
 
-		var types = typeof(TModule).Assembly.GetTypes()
-			.Where(t => t is { IsAbstract: false, IsInterface: false }
-						&& t.IsAssignableTo(typeof(IEndpoint))
-						&& predicate(t));
+		var v2Invoker = typeof(Extensions).GetMethod(nameof(MapV2), BindingFlags.NonPublic | BindingFlags.Static)!;
 
-		foreach (var type in types)
-			invoker.MakeGenericMethod(type).Invoke(null, [endpoints]);
+		foreach (var type in typeof(TModule).Assembly.GetTypes())
+		{
+			if (type.IsAbstract || type.IsInterface) continue;
+
+			var register = type.IsAssignableTo(typeof(IEndpointV2)) ? v2Invoker
+				: type.IsAssignableTo(typeof(IEndpoint)) ? invoker : null;
+			if (register is not null && predicate(type))
+				register.MakeGenericMethod(type).Invoke(null, [endpoints]);
+		}
 	}
+
+	private static void MapV2<TEndpoint>(IEndpointRouteBuilder endpoints)
+		where TEndpoint : IEndpointV2 => TEndpoint.Register(endpoints);
 }
