@@ -17,18 +17,9 @@
     </ItemGroup>
 
     <ItemGroup>
-      <None Remove="Properties\launchSettings.json" />
-    </ItemGroup>
-
-    <ItemGroup>
       <ProjectReference Include="..\..\building-blocks\Shared.Generators\Shared.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
       <ProjectReference Include="..\..\building-blocks\Shared\Shared.csproj" />
       <ProjectReference Include="..\Users\Users.csproj" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <Folder Include="Database\Migrations\" />
-      <Folder Include="Services\" />
     </ItemGroup>
 
 </Project>
