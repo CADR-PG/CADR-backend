@@ -16,11 +16,11 @@ API documentation and the live production instance are available at:
 
 ## ⚙️ Technologies
 
-The project is written in **C#** using **.NET 9** and **ASP.NET Core** framework.
+The project is written in **C#** using **.NET 11** and **ASP.NET Core** framework.
 
 Technologies and services used:
 
-* 🧩 **.NET 9**
+* 🧩 **.NET 11**
 * 🚀 **ASP.NET Core**
 * 🗄️ **Entity Framework Core**
 * 🐘 **PostgreSQL**
@@ -33,7 +33,7 @@ Technologies and services used:
 ### 🔐 Setting up HTTPS Certificates (one-time)
 
 Before the first run, local development HTTPS certificates need to be configured.
-Documentation: [ASP.NET Core – Docker HTTPS setup](https://learn.microsoft.com/en-us/aspnet/core/security/docker-https?view=aspnetcore-9.0)
+Documentation: [ASP.NET Core – Docker HTTPS setup](https://learn.microsoft.com/en-us/aspnet/core/security/docker-https?view=aspnetcore-11.0)
 
 #### Linux / macOS:
 
@@ -175,7 +175,7 @@ In production the `community-avatars` container has to exist with **anonymous re
 
 ## ⏱️ Scheduled jobs (Azure Functions)
 
-**`FunctionsWorker`** is an Azure Functions host (isolated worker, .NET 10) that references the modules.
+**`FunctionsWorker`** is an Azure Functions host (isolated worker, .NET 11) that references the modules.
 Functions are defined **in the modules** (`src/modules/<Module>/Functions/*Function.cs`), their dependencies are registered in `IModule.RegisterFunctions`.
 
 | Function | Module | Trigger | Description |
@@ -197,7 +197,6 @@ docker exec cadr-functions-worker curl -s -X POST localhost/admin/functions/Comm
 ## 🔧 Planned Refactor
 
 ### Refactoring and Future Development:
-- migrate to **.NET 10**
 - separate `projects` module from `users`
 - change project storage → **Azure Blob Storage**
 - update CI/CD and Azure deployment process

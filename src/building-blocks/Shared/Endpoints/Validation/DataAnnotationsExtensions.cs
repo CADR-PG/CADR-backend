@@ -70,7 +70,8 @@ public static class DataAnnotationsExtensions
 				}
 
 				var validationResults = new List<ValidationResult>();
-				var isValid = Validator.TryValidateObject(request, new ValidationContext(request), validationResults, validateAllProperties: true);
+				var isValid = await Validator.TryValidateObjectAsync(request, new ValidationContext(request), validationResults,
+					validateAllProperties: true, cancellationToken: context.HttpContext.RequestAborted);
 
 				if (isValid)
 				{
