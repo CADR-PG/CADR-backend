@@ -95,7 +95,7 @@ Project management module (currently linked to `users` module, planned to be sep
 
 ## 📨 Messaging between modules
 
-Modules communicate asynchronously with **integration events** (contracts live in `*.Contracts` projects) using
+Modules communicate asynchronously with **integration events** (contracts live in `src/modules/<Module>/Contracts` under the `<Module>.Contracts` namespace) using
 [Wolverine](https://wolverinefx.net/) and **Azure Service Bus** topics (one subscription per consuming module):
 
 - **`API`** publishes events through Wolverine's **transactional outbox** (`IDbContextOutbox<TDbContext>`) - the event is committed in the same transaction as the business data,
@@ -104,7 +104,7 @@ Modules communicate asynchronously with **integration events** (contracts live i
 Each process keeps its outbox/inbox in its own PostgreSQL schema (`wolverine_api`, `wolverine_message_broker`).
 Modules register their handlers in `IModule.RegisterMessageBroker`.
 
-Events carry identifiers only - consumers fetch current data through the public module APIs in `*.Contracts`
+Events carry identifiers only - consumers fetch current data through the public module APIs in `<Module>.Contracts`
 (e.g. `Users.Contracts.IUsersProvider`), which can be injected into message handlers.
 
 | Event | Publisher | Topic | Consumers |
@@ -176,7 +176,7 @@ In production the `community-avatars` container has to exist with **anonymous re
 ## ⏱️ Scheduled jobs (Azure Functions)
 
 **`FunctionsWorker`** is an Azure Functions host (isolated worker, .NET 10) that references the modules.
-Functions are defined **in the modules** (`<Module>.Core/Functions/*Function.cs`), their dependencies are registered in `IModule.RegisterFunctions`.
+Functions are defined **in the modules** (`src/modules/<Module>/Functions/*Function.cs`), their dependencies are registered in `IModule.RegisterFunctions`.
 
 | Function | Module | Trigger | Description |
 |----------|--------|---------|-------------|

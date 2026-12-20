@@ -8,32 +8,23 @@
     <Project Path="src/API/API.csproj" />
     <Project Path="src/FunctionsWorker/FunctionsWorker.csproj" />
     <Project Path="src/MessageBroker/MessageBroker.csproj" />
-    <Project Path="src/Shared/Shared.csproj" />
-    <Project Path="src/Shared.Generators/Shared.Generators.csproj" />
-    <Project Path="src/Shared.Generators.Tests/Shared.Generators.Tests.csproj" />
   </Folder>
-  <Folder Name="/src/Community/">
-    <Project Path="src/Community/Community.Contracts/Community.Contracts.csproj" />
-    <Project Path="src/Community/Community.Core/Community.Core.csproj" />
-    <Project Path="src/Community/Community.Tests/Community.Tests.csproj" />
+  <Folder Name="/src/building-blocks/">
+    <Project Path="src/building-blocks/Shared/Shared.csproj" />
+    <Project Path="src/building-blocks/Shared.Generators/Shared.Generators.csproj" />
   </Folder>
-  <Folder Name="/src/Payments/">
-    <Project Path="src/Payments/Payments.Contracts/Payments.Contracts.csproj" />
-    <Project Path="src/Payments/Payments.Stripe/Payments.Stripe.csproj" />
+  <Folder Name="/src/modules/">
+    <Project Path="src/modules/Community/Community.csproj" />
+    <Project Path="src/modules/Payments.Stripe/Payments.Stripe.csproj" />
+    <Project Path="src/modules/Projects/Projects.csproj" />
+    <Project Path="src/modules/Shop/Shop.csproj" />
+    <Project Path="src/modules/Users/Users.csproj" />
   </Folder>
-  <Folder Name="/src/Projects/">
-    <Project Path="src/Projects/Projects.Contracts/Projects.Contracts.csproj" />
-    <Project Path="src/Projects/Projects.Core/Projects.Core.csproj" />
-    <Project Path="src/Projects/Projects.Tests/Projects.Tests.csproj" />
-  </Folder>
-  <Folder Name="/src/Shop/">
-    <Project Path="src/Shop/Shop.Contracts/Shop.Contracts.csproj" />
-    <Project Path="src/Shop/Shop.Core/Shop.Core.csproj" />
-  </Folder>
-  <Folder Name="/src/Users/">
-    <Project Path="src/Users/Users.Contracts/Users.Contracts.csproj" />
-    <Project Path="src/Users/Users.Core/Users.Core.csproj" />
-    <Project Path="src/Users/Users.Tests/Users.Tests.csproj" />
+  <Folder Name="/src/tests/">
+    <Project Path="src/tests/Community.Tests/Community.Tests.csproj" />
+    <Project Path="src/tests/Projects.Tests/Projects.Tests.csproj" />
+    <Project Path="src/tests/Shared.Generators.Tests/Shared.Generators.Tests.csproj" />
+    <Project Path="src/tests/Users.Tests/Users.Tests.csproj" />
   </Folder>
   <Folder Name="/_solution items/">
     <File Path="Directory.Build.props" />

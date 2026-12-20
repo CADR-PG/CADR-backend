@@ -1,15 +1,15 @@
 using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
-using Community.Core;
+using Community;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Projects.Core;
+using Projects;
 using Shared;
 using Shared.Modules;
-using Shop.Core;
-using Users.Core;
+using Shop;
+using Users;
 
 var builder = FunctionsApplication.CreateBuilder(args);
 

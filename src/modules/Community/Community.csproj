@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <PackageReference Include="Azure.Storage.Blobs" />
+      <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Timer" />
+      <PackageReference Include="Microsoft.Extensions.Azure" />
+      <PackageReference Include="SkiaSharp" />
+      <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\Projects\Projects.csproj" />
+      <ProjectReference Include="..\..\building-blocks\Shared\Shared.csproj" />
+      <ProjectReference Include="..\..\building-blocks\Shared.Generators\Shared.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+      <ProjectReference Include="..\Users\Users.csproj" />
+    </ItemGroup>
+
+</Project>

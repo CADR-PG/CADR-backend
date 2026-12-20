@@ -2,15 +2,15 @@ using API.Documentation;
 using API.Exceptions;
 using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
-using Community.Core;
+using Community;
 using Microsoft.AspNetCore.HttpOverrides;
 using Payments.Stripe;
-using Projects.Core;
+using Projects;
 using Shared;
 using Shared.Messaging;
 using Shared.Modules;
-using Shop.Core;
-using Users.Core;
+using Shop;
+using Users;
 
 
 var builder = WebApplication.CreateBuilder(args);

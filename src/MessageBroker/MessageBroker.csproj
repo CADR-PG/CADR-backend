@@ -18,12 +18,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Community\Community.Core\Community.Core.csproj" />
-    <ProjectReference Include="..\Payments\Payments.Stripe\Payments.Stripe.csproj" />
-    <ProjectReference Include="..\Projects\Projects.Core\Projects.Core.csproj" />
-    <ProjectReference Include="..\Shared\Shared.csproj" />
-    <ProjectReference Include="..\Shop\Shop.Core\Shop.Core.csproj" />
-    <ProjectReference Include="..\Users\Users.Core\Users.Core.csproj" />
+    <ProjectReference Include="..\modules\Community\Community.csproj" />
+    <ProjectReference Include="..\modules\Payments.Stripe\Payments.Stripe.csproj" />
+    <ProjectReference Include="..\modules\Projects\Projects.csproj" />
+    <ProjectReference Include="..\building-blocks\Shared\Shared.csproj" />
+    <ProjectReference Include="..\modules\Shop\Shop.csproj" />
+    <ProjectReference Include="..\modules\Users\Users.csproj" />
   </ItemGroup>
 
 </Project>

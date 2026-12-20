@@ -20,11 +20,11 @@
 
   <!-- Functions are defined in the modules - the worker only hosts them. -->
   <ItemGroup>
-    <ProjectReference Include="..\Community\Community.Core\Community.Core.csproj" />
-    <ProjectReference Include="..\Projects\Projects.Core\Projects.Core.csproj" />
-    <ProjectReference Include="..\Shared\Shared.csproj" />
-    <ProjectReference Include="..\Shop\Shop.Core\Shop.Core.csproj" />
-    <ProjectReference Include="..\Users\Users.Core\Users.Core.csproj" />
+    <ProjectReference Include="..\modules\Community\Community.csproj" />
+    <ProjectReference Include="..\modules\Projects\Projects.csproj" />
+    <ProjectReference Include="..\building-blocks\Shared\Shared.csproj" />
+    <ProjectReference Include="..\modules\Shop\Shop.csproj" />
+    <ProjectReference Include="..\modules\Users\Users.csproj" />
   </ItemGroup>
 
   <ItemGroup>
