@@ -4,62 +4,58 @@ using Azure.Storage.Sas;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
-using Shared.ValueObjects;
 using Shop.Core.Database;
 using Shop.Core.Entities.Catalog;
 using Shop.Core.ReadModels;
 
 namespace Shop.Core.Features;
 
-internal sealed record PlayGame(
+internal readonly record struct PlayGame(
 	CurrentUser CurrentUser,
-	[FromRoute] Guid GameId) : IHttpRequest;
+	[FromRoute] Guid GameId,
+	[FromServices] ShopDbContext DbContext,
+	[FromServices] BlobServiceClient BlobServiceClient,
+	[FromServices] ILogger<PlayGameEndpoint> Logger);
 
-internal sealed class PlayGameEndpoint : IEndpoint
+internal sealed class PlayGameEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<PlayGame, PlayGameHandler>("{GameId}/play-game")
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "{GameId}/play-game";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<PlayGameReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`GameVersionNotFound`")
 		.ProducesError(403, "ForbiddenError");
-}
 
-internal sealed class PlayGameHandler(
-	ShopDbContext dbContext,
-	BlobServiceClient blobServiceClient,
-	ILogger<PlayGameHandler> logger
-) : IHttpRequestHandler<PlayGame>
-{
-	public async Task<IResult> Handle(PlayGame request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] PlayGame request, CancellationToken cancellationToken)
 	{
 		var gameId = request.GameId;
 		var userId = request.CurrentUser.Id;
 
-		var isGameInUsersLibrary = await dbContext.LibraryEntries.AnyAsync(x => x.UserId == userId && x.GameId == gameId, cancellationToken);
+		var isGameInUsersLibrary = await request.DbContext.LibraryEntries.AnyAsync(x => x.UserId == userId && x.GameId == gameId, cancellationToken);
 
 		if (!isGameInUsersLibrary)
 			return Results.Unauthorized();
 
-		var version = await dbContext.Games
+		var version = await request.DbContext.Games
 			.Where(g => g.Id == gameId && g.ActiveVersionId != null)
-			.Join(dbContext.GameVersions, g => g.ActiveVersionId, v => v.Id, (g, v) => v)
+			.Join(request.DbContext.GameVersions, g => g.ActiveVersionId, v => v.Id, (g, v) => v)
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (version is null)
 			return new ErrorResult("GameVersionNotFound", "Game has no published version.", 404);
 
-		await RegisterPlay(gameId, userId, cancellationToken);
+		await RegisterPlay(request, cancellationToken);
 
-		var container = blobServiceClient.GetBlobContainerClient(GameVersion.BlobContainerName);
+		var container = request.BlobServiceClient.GetBlobContainerClient(GameVersion.BlobContainerName);
 		var prefix = $"{version.BlobResourceName}/{version.ProjectId}/";
 		var expiresOn = DateTimeOffset.UtcNow.AddHours(2);
 
@@ -86,13 +82,16 @@ internal sealed class PlayGameHandler(
 			Assets = assets
 		});
 	}
-	private async Task RegisterPlay(Guid gameId, UserId userId, CancellationToken cancellationToken)
+
+	private static async Task RegisterPlay(PlayGame request, CancellationToken cancellationToken)
 	{
+		var gameId = request.GameId;
+		var userId = request.CurrentUser.Id;
 		var now = DateTime.UtcNow;
 
 		try
 		{
-			var updated = await dbContext.GamePlays
+			var updated = await request.DbContext.GamePlays
 				.Where(i => i.GameId == gameId && i.UserId == userId)
 				.ExecuteUpdateAsync(s => s.SetProperty(i => i.LastPlayedAt, now), cancellationToken);
 
@@ -100,20 +99,20 @@ internal sealed class PlayGameHandler(
 				return;
 
 			var play = GamePlays.Create(gameId, userId, now, now);
-			dbContext.GamePlays.Add(play);
+			request.DbContext.GamePlays.Add(play);
 
 			try
 			{
-				await dbContext.SaveChangesAsync(cancellationToken);
+				await request.DbContext.SaveChangesAsync(cancellationToken);
 			}
 			catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
 			{
-				dbContext.Entry(play).State = EntityState.Detached;
+				request.DbContext.Entry(play).State = EntityState.Detached;
 			}
 		}
 		catch (Exception ex) when (ex is not OperationCanceledException)
 		{
-			logger.LogWarning(ex, "Failed to register play of game {GameId} for user {UserId}", gameId, userId);
+			request.Logger.LogWarning(ex, "Failed to register play of game {GameId} for user {UserId}", gameId, userId);
 		}
 	}
 }

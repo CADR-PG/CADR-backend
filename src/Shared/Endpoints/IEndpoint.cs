@@ -1,22 +1,9 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 
 namespace Shared.Endpoints;
 
 public interface IEndpoint
-{
-	static abstract void Register(IEndpointRouteBuilder endpoints);
-}
-
-public interface IHttpRequestHandler<in TRequest> where TRequest : IHttpRequest
-{
-	Task<IResult> Handle(TRequest request, CancellationToken cancellationToken);
-}
-
-public interface IHttpRequest;
-
-public interface IEndpointV2
 {
 	static abstract EndpointGroup Group { get; }
 
@@ -26,27 +13,27 @@ public interface IEndpointV2
 	static abstract void Configure(RouteHandlerBuilder endpoint);
 }
 
-public interface IGetEndpoint : IEndpointV2
+public interface IGetEndpoint : IEndpoint
 {
-	static string IEndpointV2.Method => HttpMethods.Get;
+	static string IEndpoint.Method => HttpMethods.Get;
 }
 
-public interface IPostEndpoint : IEndpointV2
+public interface IPostEndpoint : IEndpoint
 {
-	static string IEndpointV2.Method => HttpMethods.Post;
+	static string IEndpoint.Method => HttpMethods.Post;
 }
 
-public interface IPutEndpoint : IEndpointV2
+public interface IPutEndpoint : IEndpoint
 {
-	static string IEndpointV2.Method => HttpMethods.Put;
+	static string IEndpoint.Method => HttpMethods.Put;
 }
 
-public interface IPatchEndpoint : IEndpointV2
+public interface IPatchEndpoint : IEndpoint
 {
-	static string IEndpointV2.Method => HttpMethods.Patch;
+	static string IEndpoint.Method => HttpMethods.Patch;
 }
 
-public interface IDeleteEndpoint : IEndpointV2
+public interface IDeleteEndpoint : IEndpoint
 {
-	static string IEndpointV2.Method => HttpMethods.Delete;
+	static string IEndpoint.Method => HttpMethods.Delete;
 }

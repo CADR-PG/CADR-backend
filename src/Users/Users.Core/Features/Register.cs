@@ -1,7 +1,7 @@
 using FluentValidation;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
@@ -12,32 +12,31 @@ using Users.Core.Services;
 
 namespace Users.Core.Features;
 
-internal sealed record Register([FromBody] Register.Credentials Body) : IHttpRequest
+internal readonly record struct Register(
+	[FromBody] Register.Credentials Body,
+	[FromServices] UsersDbContext DbContext,
+	[FromServices] UserRegistrationService UserRegistrationService,
+	[FromServices] UserMailingService UserMailingService)
 {
 	internal sealed record Credentials(string Email, string Password);
 }
 
-internal sealed class RegisterEndpoint : IEndpoint
+internal sealed class RegisterEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) =>
-		endpoints.MapPost<Register, RegisterHandler>("/register")
-			.Produces(204)
-			.ProducesError(400, $"`{SharedErrors.Types.ValidationError}` with details or `{nameof(Errors.EmailAlreadyTakenError)}`")
-			.WithDescription("Register new user. User will receive an email with activation link.")
-			.AddValidation<Register.Credentials>();
-}
+	public static EndpointGroup Group => EndpointGroups.Users;
+	public static string Route => "register";
 
-internal sealed class RegisterHandler(
-	UsersDbContext dbContext,
-	UserRegistrationService userRegistrationService,
-	UserMailingService userMailingService
-) : IHttpRequestHandler<Register>
-{
-	public async Task<IResult> Handle(Register request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces(204)
+		.ProducesError(400, $"`{SharedErrors.Types.ValidationError}` with details or `{nameof(Errors.EmailAlreadyTakenError)}`")
+		.WithDescription("Register new user. User will receive an email with activation link.")
+		.AddValidation<Register.Credentials>();
+
+	public static async Task<IResult> Handle([AsParameters] Register request, CancellationToken cancellationToken)
 	{
 		var (email, password) = request.Body;
 
-		var existingUser = await dbContext.Users.FirstOrDefaultAsync(u => email == u.Email, cancellationToken);
+		var existingUser = await request.DbContext.Users.FirstOrDefaultAsync(u => email == u.Email, cancellationToken);
 		if (existingUser is not null) return Errors.EmailAlreadyTakenError;
 
 		var user = new User
@@ -50,11 +49,11 @@ internal sealed class RegisterHandler(
 
 		user.SetupEmailConfirmation(email);
 
-		await userRegistrationService.Register(user, cancellationToken);
+		await request.UserRegistrationService.Register(user, cancellationToken);
 
 		// TODO: remove fire & forget
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-		userMailingService.SendUserCreatedEmailConfirmation(user);
+		request.UserMailingService.SendUserCreatedEmailConfirmation(user);
 #pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
 
 		return Results.NoContent();

@@ -1,5 +1,6 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Users.Core.Database;
@@ -7,35 +8,34 @@ using Users.Core.Services;
 
 namespace Users.Core.Features;
 
-internal record struct Logout(HttpContext HttpContext) : IHttpRequest;
+internal readonly record struct Logout(
+	HttpContext HttpContext,
+	[FromServices] UsersDbContext DbContext,
+	[FromServices] ITokenProvider TokenProvider);
 
-internal sealed class LogoutEndpoint : IEndpoint
+internal sealed class LogoutEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) =>
-		endpoints.MapPost<Logout, LogoutHandler>("logout")
-			.Produces(204)
-			.WithDescription("Logout current logged in user.");
-}
+	public static EndpointGroup Group => EndpointGroups.Users;
+	public static string Route => "logout";
 
-internal sealed class LogoutHandler(
-	UsersDbContext dbContext,
-	ITokenProvider tokenProvider
-) : IHttpRequestHandler<Logout>
-{
-	public async Task<IResult> Handle(Logout logout, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces(204)
+		.WithDescription("Logout current logged in user.");
+
+	public static async Task<IResult> Handle([AsParameters] Logout request, CancellationToken cancellationToken)
 	{
-		var refreshToken = CookieTokenStorage.GetRefreshToken(logout.HttpContext);
+		var refreshToken = CookieTokenStorage.GetRefreshToken(request.HttpContext);
 
-		if (refreshToken is not null && await tokenProvider.GetTokenIdentifiers(refreshToken) is { } identifiers)
+		if (refreshToken is not null && await request.TokenProvider.GetTokenIdentifiers(refreshToken) is { } identifiers)
 		{
-			var user = await dbContext.Users
+			var user = await request.DbContext.Users
 				.Include(x => x.RefreshTokens)
 				.FirstAsync(x => x.Id == identifiers.UserId, cancellationToken);
 
 			user.Logout(identifiers.TokenId);
 		}
 
-		CookieTokenStorage.ClearTokenCookies(logout.HttpContext);
+		CookieTokenStorage.ClearTokenCookies(request.HttpContext);
 
 		return Results.NoContent();
 	}

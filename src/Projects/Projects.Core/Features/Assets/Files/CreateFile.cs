@@ -3,7 +3,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Projects.Core.Entities;
@@ -15,45 +14,46 @@ using Shared.Endpoints.Validation;
 
 namespace Projects.Core.Features.Assets.Files;
 
-internal sealed record CreateFile([FromBody] CreateFile.Data Body, CurrentUser CurrentUser, [FromRoute] Guid ProjectId) : IHttpRequest
+internal readonly record struct CreateFile(
+	[FromBody] CreateFile.Data Body,
+	CurrentUser CurrentUser,
+	[FromRoute] Guid ProjectId,
+	[FromServices] ProjectsDbContext DbContext,
+	[FromServices] BlobServiceClient BlobServiceClient)
 {
 	internal record Data(string Name, Guid DirectoryId, uint SizeInBytes);
 }
 
-internal sealed class CreateFileEndpoint : IEndpoint
+internal sealed class CreateFileEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<CreateFile, CreateFileHandler>("{ProjectId}/assets/files")
+	public static EndpointGroup Group => EndpointGroups.Files;
+	public static string Route => "{ProjectId}/assets/files";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<AssetsFileUploadReadModel>(201)
 		.AddValidation<CreateFile.Data>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(400, "`DirectoryNotFound`")
 		.ProducesError(409, "`AssetNameConflict`");
-}
 
-internal sealed class CreateFileHandler(
-	ProjectsDbContext dbContext,
-	BlobServiceClient blobServiceClient
-) : IHttpRequestHandler<CreateFile>
-{
-	public async Task<IResult> Handle(CreateFile request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] CreateFile request, CancellationToken cancellationToken)
 	{
 		var (assetName, directoryId, sizeInBytes) = request.Body;
 		var projectId = request.ProjectId;
 
-		if (await dbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == directoryId, cancellationToken))
+		if (await request.DbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == directoryId, cancellationToken))
 			return new ErrorResult("DirectoryNotFound", "Target directory does not exist.");
 
-		if (await dbContext.AssetsFiles.AnyAsync(x => x.ProjectId == projectId && x.DirectoryId == directoryId && x.Name == assetName, cancellationToken))
+		if (await request.DbContext.AssetsFiles.AnyAsync(x => x.ProjectId == projectId && x.DirectoryId == directoryId && x.Name == assetName, cancellationToken))
 			return new ErrorResult("AssetNameConflict", "Asset with the same name already exists in directory.", 409);
 
 		var file = AssetsFile.Create(projectId, directoryId, assetName, sizeInBytes);
 
-		await dbContext.AssetsFiles.AddAsync(file, cancellationToken);
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.AssetsFiles.AddAsync(file, cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
-		var container = blobServiceClient.GetBlobContainerClient(AssetsFile.BlobContainerName);
+		var container = request.BlobServiceClient.GetBlobContainerClient(AssetsFile.BlobContainerName);
 		var blobClient = container.GetBlobClient(file.BlobResourceName);
 
 		var uploadSas = new Azure.Storage.Sas.BlobSasBuilder

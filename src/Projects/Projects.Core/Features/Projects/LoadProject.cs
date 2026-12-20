@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Projects.Core.ReadModels;
@@ -10,22 +9,22 @@ using System.Text.Json;
 
 namespace Projects.Core.Features.Projects;
 
-internal sealed record LoadProject([FromRoute] Guid ProjectId) : IHttpRequest;
+internal readonly record struct LoadProject(
+	[FromRoute] Guid ProjectId,
+	[FromServices] ProjectsDbContext DbContext);
 
-internal sealed class LoadProjectEndpoint : IEndpoint
+internal sealed class LoadProjectEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints.MapGet<LoadProject, LoadProjectHandler>("load-project/{ProjectId}")
+	public static EndpointGroup Group => EndpointGroups.Projects;
+	public static string Route => "load-project/{ProjectId}";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.RequireAuthorization();
-}
 
-internal sealed class LoadProjectHandler(
-	ProjectsDbContext dbContext
-) : IHttpRequestHandler<LoadProject>
-{
-	public async Task<IResult> Handle(LoadProject request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] LoadProject request, CancellationToken cancellationToken)
 	{
 		var projectId = request.ProjectId;
-		var project = await dbContext.Projects.Where(p => p.Id == projectId).FirstAsync(cancellationToken);
+		var project = await request.DbContext.Projects.Where(p => p.Id == projectId).FirstAsync(cancellationToken);
 		var sceneString = project.EditorMetaData;
 
 		if (string.IsNullOrEmpty(sceneString))

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Projects.Core.Database;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -8,22 +8,21 @@ using Shared.Services;
 
 namespace Projects.Core.Features.Projects;
 
-internal record struct GetAllUserProjects(CurrentUser CurrentUser) : IHttpRequest;
+internal readonly record struct GetAllUserProjects(
+	CurrentUser CurrentUser,
+	[FromServices] ProjectsDbContext DbContext);
 
-internal sealed class GetAllUserProjectsEndpoint : IEndpoint
+internal sealed class GetAllUserProjectsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetAllUserProjects, GetAllUserProjectsHandler>("projects")
+	public static EndpointGroup Group => EndpointGroups.Projects;
+	public static string Route => "projects";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.RequireAuthorization();
-}
 
-internal sealed class GetAllUserProjectsHandler(
-	ProjectsDbContext dbContext
-) : IHttpRequestHandler<GetAllUserProjects>
-{
-	public async Task<IResult> Handle(GetAllUserProjects request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetAllUserProjects request, CancellationToken cancellationToken)
 	{
-		var projects = dbContext.Projects.Where(p => p.UserId == request.CurrentUser.Id);
+		var projects = request.DbContext.Projects.Where(p => p.UserId == request.CurrentUser.Id);
 		var paginatedProjects = await OffsetPaginated.Create(projects, cancellationToken: cancellationToken);
 		return Results.Ok(paginatedProjects);
 	}

@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Payments.Contracts.Commands;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -16,31 +15,29 @@ using Wolverine.EntityFrameworkCore;
 
 namespace Shop.Core.Features;
 
-internal sealed record AddGameToStore(
+internal readonly record struct AddGameToStore(
 	[FromBody] AddGameToStore.Data Body,
 	CurrentUser CurrentUser,
-	[FromRoute] Guid ProjectId) : IHttpRequest
+	[FromRoute] Guid ProjectId,
+	[FromServices] IDbContextOutbox<ShopDbContext> Outbox,
+	[FromServices] GameSnapshotService SnapshotService)
 {
 	internal record Data(string Title, string Description, string Version, long Amount, int AgeRestriction, GameStates State, Guid MainSceneFileId,
 		long? AmountEur = null, long? AmountUsd = null);
 };
 
-internal sealed class AddGameToStoreEndpoint : IEndpoint
+internal sealed class AddGameToStoreEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<AddGameToStore, AddGameToStoreHandler>("{ProjectId}/add-game-to-store")
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "{ProjectId}/add-game-to-store";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<GameReadModel>(201)
 		.AddValidation<AddGameToStore.Data>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class AddGameToStoreHandler(
-	IDbContextOutbox<ShopDbContext> outbox,
-	GameSnapshotService snapshotService
-	) : IHttpRequestHandler<AddGameToStore>
-{
-	public async Task<IResult> Handle(AddGameToStore request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] AddGameToStore request, CancellationToken cancellationToken)
 	{
 		var (title, description, version, amount, ageRestriction, state, mainSceneFileId, amountEur, amountUsd) = request.Body;
 		var projectId = request.ProjectId;
@@ -52,12 +49,12 @@ internal sealed class AddGameToStoreHandler(
 
 		var game = Game.Create(title, description, amount, WalletCurrencies.Default, ageRestriction, state, user.Id, otherPrices);
 		var basePrice = game.FindPrice(WalletCurrencies.Default)!;
-		await outbox.DbContext.Games.AddAsync(game, cancellationToken);
+		await request.Outbox.DbContext.Games.AddAsync(game, cancellationToken);
 
-		var gameVersion = await snapshotService.CreateSnapshot(game.Id, projectId, version, mainSceneFileId, cancellationToken);
+		var gameVersion = await request.SnapshotService.CreateSnapshot(game.Id, projectId, version, mainSceneFileId, cancellationToken);
 		game.ActiveVersionId = gameVersion.Id;
 
-		await outbox.PublishAsync(new CreateProduct(
+		await request.Outbox.PublishAsync(new CreateProduct(
 			game.Id.ToString(),
 			game.Title,
 			game.Description,
@@ -68,7 +65,7 @@ internal sealed class AddGameToStoreHandler(
 				[PaymentMetadata.GameId] = game.Id.ToString(),
 				[PaymentMetadata.VersionId] = gameVersion.Id.ToString(),
 			}));
-		await outbox.SaveChangesAndFlushMessagesAsync(cancellationToken);
+		await request.Outbox.SaveChangesAndFlushMessagesAsync(cancellationToken);
 
 		return Results.Ok(GameReadModel.From(game, WalletCurrencies.Default));
 	}

@@ -1,7 +1,7 @@
 using FluentValidation;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
@@ -16,37 +16,37 @@ using Users.Core.Services;
 
 namespace Users.Core.Features;
 
-internal record GithubLogin([FromBody] GithubLogin.Credentials Body, HttpContext HttpContext) : IHttpRequest
+internal readonly record struct GithubLogin(
+	[FromBody] GithubLogin.Credentials Body,
+	HttpContext HttpContext,
+	[FromServices] UsersDbContext DbContext,
+	[FromServices] ITokenProvider TokenProvider,
+	[FromServices] IIpApiClient IpApiClient,
+	[FromServices] IGithubOAuthClient GithubOAuthClient,
+	[FromServices] IGithubClient GithubClient,
+	[FromServices] CookieTokenStorage CookieTokenStorage,
+	[FromServices] UserRegistrationService UserRegistrationService)
 {
 	internal record Credentials(string Code);
 }
 
-internal sealed class GithubLoginEndpoint : IEndpoint
+internal sealed class GithubLoginEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints)
-		=> endpoints.MapPost<GithubLogin, GithubLoginHandler>("github-login")
-			.ProducesError(400,
-				$"`{nameof(SharedErrors.ValidationError)}` with details or `{nameof(Errors.InvalidLoginCredentialsError)}`")
-			.WithDescription($"Login with email and password. Returns `{nameof(UserReadModel)}` on success.")
-			.AddValidation<GithubLogin.Credentials>();
-}
+	public static EndpointGroup Group => EndpointGroups.Users;
+	public static string Route => "github-login";
 
-internal sealed class GithubLoginHandler(
-	UsersDbContext dbContext,
-	ITokenProvider tokenProvider,
-	IIpApiClient ipApiClient,
-	IGithubOAuthClient githubOAuthClient,
-	IGithubClient githubClient,
-	CookieTokenStorage cookieTokenStorage,
-	UserRegistrationService userRegistrationService
-	) : IHttpRequestHandler<GithubLogin>
-{
-	public async Task<IResult> Handle(GithubLogin request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.ProducesError(400,
+			$"`{nameof(SharedErrors.ValidationError)}` with details or `{nameof(Errors.InvalidLoginCredentialsError)}`")
+		.WithDescription($"Login with email and password. Returns `{nameof(UserReadModel)}` on success.")
+		.AddValidation<GithubLogin.Credentials>();
+
+	public static async Task<IResult> Handle([AsParameters] GithubLogin request, CancellationToken cancellationToken)
 	{
-		var token = await githubOAuthClient.ExchangeCodeForToken(request.Body.Code);
-		var githubUser = await githubClient.GetUser(token.AccessToken);
+		var token = await request.GithubOAuthClient.ExchangeCodeForToken(request.Body.Code);
+		var githubUser = await request.GithubClient.GetUser(token.AccessToken);
 
-		var user = await dbContext.Users.FirstOrDefaultAsync(x => x.Email == githubUser.Email, cancellationToken);
+		var user = await request.DbContext.Users.FirstOrDefaultAsync(x => x.Email == githubUser.Email, cancellationToken);
 		if (user is null)
 		{
 			user = new User
@@ -56,20 +56,20 @@ internal sealed class GithubLoginHandler(
 				HashedPassword = HashingService.Hash(Guid.NewGuid().ToString()),
 				LastLoggedInAt = DateTime.UtcNow,
 			};
-			await userRegistrationService.Register(user, cancellationToken);
+			await request.UserRegistrationService.Register(user, cancellationToken);
 		}
 		var ipAddress = request.HttpContext.GetClientIpAddress();
-		var ipAddressLocation = await ipApiClient.GetIpAddressGeolocationData(ipAddress);
+		var ipAddressLocation = await request.IpApiClient.GetIpAddressGeolocationData(ipAddress);
 
-		var tokens = tokenProvider.Generate(user);
+		var tokens = request.TokenProvider.Generate(user);
 		var refreshToken = CookieTokenStorage.GetRefreshToken(request.HttpContext);
-		if (await tokenProvider.GetTokenIdentifiers(refreshToken) is { } tokenIdentifiers)
+		if (await request.TokenProvider.GetTokenIdentifiers(refreshToken) is { } tokenIdentifiers)
 			user.Refresh(tokenIdentifiers.TokenId, tokens, ipAddressLocation);
 		else
 			user.Login(tokens, ipAddressLocation);
 
-		await dbContext.SaveChangesAsync(cancellationToken);
-		cookieTokenStorage.SetTokenCookies(request.HttpContext, tokens);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
+		request.CookieTokenStorage.SetTokenCookies(request.HttpContext, tokens);
 
 		var readModel = user.ToReadModel();
 		return Results.Ok(readModel);

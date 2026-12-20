@@ -54,11 +54,10 @@ public sealed class HandlersTest : IAsyncLifetime, IDisposable
 
 		var request = new ChangePassword(
 			new ChangePassword.Data(currentPassword, newPassword),
-			new CurrentUser(userId));
+			new CurrentUser(userId), _dbContext);
 
 		// act
-		var handler = new ChangePasswordHandler(_dbContext);
-		var result = await handler.Handle(request, CancellationToken.None);
+		var result = await ChangePasswordEndpoint.Handle(request, CancellationToken.None);
 
 		// assert
 		Assert.True(result is Ok<UserReadModel>);

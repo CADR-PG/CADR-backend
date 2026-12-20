@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Projects.Core.Entities;
@@ -15,29 +14,29 @@ using Shared.Endpoints.Validation;
 namespace Projects.Core.Features.Projects;
 
 
-internal sealed record AddProject([FromBody] AddProject.Data Body, CurrentUser CurrentUser) : IHttpRequest
+internal readonly record struct AddProject(
+	[FromBody] AddProject.Data Body,
+	CurrentUser CurrentUser,
+	[FromServices] ProjectsDbContext DbContext)
 {
 	internal record Data(string Name, string Description);
 }
 
-internal sealed class AddProjectEndpoint : IEndpoint
+internal sealed class AddProjectEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<AddProject, AddProjectHandler>("add-project")
+	public static EndpointGroup Group => EndpointGroups.Projects;
+	public static string Route => "add-project";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.AddValidation<AddProject.Data>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class AddProjectHandler(
-	ProjectsDbContext dbContext
-) : IHttpRequestHandler<AddProject>
-{
-	public async Task<IResult> Handle(AddProject request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] AddProject request, CancellationToken cancellationToken)
 	{
 		var (name, description) = request.Body;
 		var currentUser = request.CurrentUser;
-		var exists = await dbContext.Projects.Where(p => p.UserId == currentUser.Id).AnyAsync(p => p.Name == name && p.Description == description, cancellationToken);
+		var exists = await request.DbContext.Projects.Where(p => p.UserId == currentUser.Id).AnyAsync(p => p.Name == name && p.Description == description, cancellationToken);
 		if (exists)
 			return Errors.ProjectWithThisNameAlreadyExists;
 		var project = new Project
@@ -49,11 +48,11 @@ internal sealed class AddProjectHandler(
 			UserId = currentUser.Id,
 		};
 
-		await dbContext.Projects.AddAsync(project, cancellationToken);
+		await request.DbContext.Projects.AddAsync(project, cancellationToken);
 		// TODO: temp
-		await dbContext.AssetsDirectories.AddAsync(AssetsDirectory.CreateRoot(project.Id), cancellationToken);
+		await request.DbContext.AssetsDirectories.AddAsync(AssetsDirectory.CreateRoot(project.Id), cancellationToken);
 		//temp
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
 		var readModel = ProjectReadModel.From(project);
 

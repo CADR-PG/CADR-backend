@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -11,7 +10,11 @@ using Users.Core.ReadModels;
 
 namespace Users.Core.Features.LoginLocations;
 
-internal record struct ChangeCurrentUserSafeAccessPoint(CurrentUser CurrentUser, [FromRoute] Guid PointId, [FromBody] ChangeCurrentUserSafeAccessPoint.Data Body) : IHttpRequest
+internal readonly record struct ChangeCurrentUserSafeAccessPoint(
+	CurrentUser CurrentUser,
+	[FromRoute] Guid PointId,
+	[FromBody] ChangeCurrentUserSafeAccessPoint.Data Body,
+	[FromServices] UsersDbContext DbContext)
 {
 	public sealed record Data
 	{
@@ -24,25 +27,22 @@ internal record struct ChangeCurrentUserSafeAccessPoint(CurrentUser CurrentUser,
 	};
 }
 
-internal sealed class ChangeCurrentUserSafeAccessPointEndpoint : IEndpoint
+internal sealed class ChangeCurrentUserSafeAccessPointEndpoint : IPutEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints)
-		=> endpoints.MapPut<ChangeCurrentUserSafeAccessPoint, ChangeCurrentUserSafeAccessPointHandler>("safe-access-points/{pointId}")
-			.Produces<UserSafeAccessPointReadModel>()
-			.RequireAuthorization()
-			.WithDescription("Changes and returns the user safe access point for given ID.");
-}
+	public static EndpointGroup Group => EndpointGroups.LoginLocations;
+	public static string Route => "safe-access-points/{pointId}";
 
-internal sealed class ChangeCurrentUserSafeAccessPointHandler(
-	UsersDbContext dbContext
-) : IHttpRequestHandler<ChangeCurrentUserSafeAccessPoint>
-{
-	public async Task<IResult> Handle(ChangeCurrentUserSafeAccessPoint request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces<UserSafeAccessPointReadModel>()
+		.RequireAuthorization()
+		.WithDescription("Changes and returns the user safe access point for given ID.");
+
+	public static async Task<IResult> Handle([AsParameters] ChangeCurrentUserSafeAccessPoint request, CancellationToken cancellationToken)
 	{
 		var userId = request.CurrentUser.Id;
 		var data = request.Body;
 
-		var safeAccessPoints = await dbContext.UserSafeAccessPoints
+		var safeAccessPoints = await request.DbContext.UserSafeAccessPoints
 			.Where(x => x.UserId == userId && x.Id == request.PointId)
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -55,7 +55,7 @@ internal sealed class ChangeCurrentUserSafeAccessPointHandler(
 		safeAccessPoints.Radius = data.Radius;
 		safeAccessPoints.EditedAt = DateTime.UtcNow;
 
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 		return Results.Ok(UserSafeAccessPointReadModel.From(safeAccessPoints));
 	}
 }

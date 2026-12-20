@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Shared.Endpoints;
@@ -11,34 +10,37 @@ using Shared.Endpoints.Validation;
 
 namespace Projects.Core.Features.Assets.Directories;
 
-internal sealed record MoveDirectory([FromRoute] Guid ProjectId, [FromRoute] Guid DirectoryId, [FromBody] MoveDirectory.Data Body) : IHttpRequest
+internal readonly record struct MoveDirectory(
+	[FromRoute] Guid ProjectId,
+	[FromRoute] Guid DirectoryId,
+	[FromBody] MoveDirectory.Data Body,
+	[FromServices] ProjectsDbContext DbContext)
 {
 	internal record Data(Guid TargetDirectoryId);
 }
 
-internal sealed class MoveDirectoryEndpoint : IEndpoint
+internal sealed class MoveDirectoryEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<MoveDirectory, MoveDirectoryHandler>("{ProjectId}/assets/directories/{DirectoryId}/move")
+	public static EndpointGroup Group => EndpointGroups.Directories;
+	public static string Route => "{ProjectId}/assets/directories/{DirectoryId}/move";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(StatusCodes.Status204NoContent)
 		.AddValidation<MoveDirectory.Data>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`DirectoryNotFound`, `ProjectAssetsDirectoryNotFound`, `InvalidTargetDictionary`");
-}
 
-internal sealed class MoveDirectoryHandler(
-	ProjectsDbContext dbContext
-) : IHttpRequestHandler<MoveDirectory>
-{
-	public async Task<IResult> Handle(MoveDirectory request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] MoveDirectory request, CancellationToken cancellationToken)
 	{
-		var (projectId, directoryId, body) = request;
+		var projectId = request.ProjectId;
+		var directoryId = request.DirectoryId;
+		var body = request.Body;
 
-		if (await dbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == body.TargetDirectoryId, cancellationToken))
+		if (await request.DbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == body.TargetDirectoryId, cancellationToken))
 			return new ErrorResult("DirectoryNotFound", "The target directory does not exist.");
 
-		var directory = await dbContext.AssetsDirectories.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == directoryId, cancellationToken);
+		var directory = await request.DbContext.AssetsDirectories.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == directoryId, cancellationToken);
 
 		if (directory is null or { DirectoryId: null })
 			return new ErrorResult("ProjectAssetsDirectoryNotFound", "The directory to be moved does not exist.");
@@ -50,7 +52,7 @@ internal sealed class MoveDirectoryHandler(
 
 		directory.DirectoryId = body.TargetDirectoryId;
 		directory.LastModifiedAt = DateTime.UtcNow;
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
 		return Results.NoContent();
 	}

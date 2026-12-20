@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +7,6 @@ using Payments.Contracts;
 using Payments.Contracts.Commands;
 using Payments.Contracts.Events;
 using Payments.Stripe.Database;
-using Payments.Stripe.Features;
 using Payments.Stripe.Services;
 using Payments.Stripe.Settings;
 using Shared.Endpoints;
@@ -31,9 +29,6 @@ public class PaymentsStripeModule : IModule
 
 		AddDatabase(builder);
 		AddStripe(builder);
-
-		services.AddScoped<CreateCustomerHandler>();
-		services.AddScoped<StripeWebhookHandler>();
 
 		services.ConfigureWolverine(options =>
 		{
@@ -94,11 +89,7 @@ public class PaymentsStripeModule : IModule
 	}
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
-	{
-		var payments = endpoints.MapGroup(Name.ToLowerInvariant()).WithTags(Name);
-		payments.Map<CreateCustomerEndpoint>();
-		payments.Map<StripeWebhookEndpoint>();
-	}
+		=> endpoints.MapGeneratedEndpoints();
 
 	public async ValueTask RunInDevelopmentMode(IServiceProvider services)
 	{

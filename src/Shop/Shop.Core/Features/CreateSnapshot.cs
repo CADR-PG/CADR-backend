@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
@@ -11,37 +10,35 @@ using Shop.Core.Services;
 
 namespace Shop.Core.Features;
 
-internal sealed record CreateSnapshot(
+internal readonly record struct CreateSnapshot(
 	[FromBody] CreateSnapshot.Data Body,
 	CurrentUser CurrentUser,
-	[FromRoute] Guid ProjectId) : IHttpRequest
+	[FromRoute] Guid ProjectId,
+	[FromServices] ShopDbContext DbContext,
+	[FromServices] GameSnapshotService SnapshotService)
 {
 	internal record Data(Guid GameId, string Version, Guid MainSceneFileId);
 };
 
-internal sealed class CreateSnapshotEndpoint : IEndpoint
+internal sealed class CreateSnapshotEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<CreateSnapshot, CreateSnapshotHandler>("{ProjectId}/create-snapshot")
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "{ProjectId}/create-snapshot";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.RequireAuthorization()
 		.Produces<Uri>(201)
 		.Produces<GameVersionReadModel>(201)
 		.ProducesError(401, "`UnauthorizedError`");
-}
 
-internal sealed class CreateSnapshotHandler(
-	ShopDbContext dbContext,
-	GameSnapshotService snapshotService
-	) : IHttpRequestHandler<CreateSnapshot>
-{
-	public async Task<IResult> Handle(CreateSnapshot request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] CreateSnapshot request, CancellationToken cancellationToken)
 	{
 		var (gameId, version, mainSceneFileId) = request.Body;
 		var projectId = request.ProjectId;
 
-		var gameVersion = await snapshotService.CreateSnapshot(gameId, projectId, version, mainSceneFileId, cancellationToken);
+		var gameVersion = await request.SnapshotService.CreateSnapshot(gameId, projectId, version, mainSceneFileId, cancellationToken);
 
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
 		return Results.Created($"shop/game-versions/{gameVersion.Id}", GameVersionReadModel.From(gameVersion));
 	}

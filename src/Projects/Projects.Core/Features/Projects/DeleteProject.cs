@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Shared.Endpoints;
@@ -10,29 +9,31 @@ using Shared.Endpoints.Validation;
 
 namespace Projects.Core.Features.Projects;
 
-internal sealed record DeleteProject([FromRoute] Guid ProjectId) : IHttpRequest
+internal readonly record struct DeleteProject(
+	[FromRoute] Guid ProjectId,
+	[FromServices] ProjectsDbContext DbContext)
 {
 
 }
 
-internal sealed class DeleteProjectEndpoint : IEndpoint
+internal sealed class DeleteProjectEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) =>
-		endpoints.MapPost<DeleteProject, DeleteProjectHandler>("delete-project/{ProjectId}").RequireAuthorization().AddValidation<DeleteProject>();
-}
+	public static EndpointGroup Group => EndpointGroups.Projects;
+	public static string Route => "delete-project/{ProjectId}";
 
-internal sealed class DeleteProjectHandler(ProjectsDbContext dbContext) : IHttpRequestHandler<DeleteProject>
-{
-	public async Task<IResult> Handle(DeleteProject request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.RequireAuthorization().AddValidation<DeleteProject>();
+
+	public static async Task<IResult> Handle([AsParameters] DeleteProject request, CancellationToken cancellationToken)
 	{
-		var project = await dbContext.Projects.Where(p => p.Id == request.ProjectId).FirstOrDefaultAsync(cancellationToken);
+		var project = await request.DbContext.Projects.Where(p => p.Id == request.ProjectId).FirstOrDefaultAsync(cancellationToken);
 
 		if (project == null)
 			return Results.NotFound();
 
-		dbContext.Remove(project);
+		request.DbContext.Remove(project);
 
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
 		return Results.NoContent();
 	}

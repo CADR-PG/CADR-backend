@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -11,27 +11,26 @@ using Users.Core.ReadModels;
 
 namespace Users.Core.Features.LoginLocations;
 
-internal record struct GetAllCurrentUserSafeAccessPoints(CurrentUser CurrentUser) : IHttpRequest;
+internal readonly record struct GetAllCurrentUserSafeAccessPoints(
+	CurrentUser CurrentUser,
+	[FromServices] UsersDbContext DbContext);
 
-internal sealed class GetAllCurrentUserSafeAccessPointsEndpoint : IEndpoint
+internal sealed class GetAllCurrentUserSafeAccessPointsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints)
-		=> endpoints.MapGet<GetAllCurrentUserSafeAccessPoints, GetAllCurrentUserSafeAccessPointsHandler>("safe-access-points")
-			.Produces<Listed<UserSafeAccessPointReadModel>>()
-			.RequireAuthorization()
-			.ProducesError(400, $"`{nameof(Errors.InvalidRefreshCredentialsError)}`")
-			.WithDescription($"Returns all user safe access points (max. 10).");
-}
+	public static EndpointGroup Group => EndpointGroups.LoginLocations;
+	public static string Route => "safe-access-points";
 
-internal sealed class GetAllCurrentUserSafeAccessPointsHandler(
-	UsersDbContext dbContext
-) : IHttpRequestHandler<GetAllCurrentUserSafeAccessPoints>
-{
-	public async Task<IResult> Handle(GetAllCurrentUserSafeAccessPoints request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces<Listed<UserSafeAccessPointReadModel>>()
+		.RequireAuthorization()
+		.ProducesError(400, $"`{nameof(Errors.InvalidRefreshCredentialsError)}`")
+		.WithDescription($"Returns all user safe access points (max. 10).");
+
+	public static async Task<IResult> Handle([AsParameters] GetAllCurrentUserSafeAccessPoints request, CancellationToken cancellationToken)
 	{
 		var userId = request.CurrentUser.Id;
 
-		var safeAccessPoints = await dbContext.UserSafeAccessPoints
+		var safeAccessPoints = await request.DbContext.UserSafeAccessPoints
 			.Where(x => x.UserId == userId)
 			.OrderByDescending(x => x.CreatedAt)
 			.ToListAsync(cancellationToken);

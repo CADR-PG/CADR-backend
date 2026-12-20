@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -10,26 +10,25 @@ using Users.Core.ReadModels;
 
 namespace Users.Core.Features.LoginLocations;
 
-internal record struct GetCurrentUserLocationLogs(CurrentUser CurrentUser) : IHttpRequest;
+internal readonly record struct GetCurrentUserLocationLogs(
+	CurrentUser CurrentUser,
+	[FromServices] UsersDbContext DbContext);
 
-internal sealed class GetCurrentUserLocationLogsEndpoint : IEndpoint
+internal sealed class GetCurrentUserLocationLogsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints)
-		=> endpoints.MapGet<GetCurrentUserLocationLogs, GetCurrentUserLocationLogsHandler>("location-logs")
-			.Produces<UserLocationLogsReadModel>()
-			.RequireAuthorization()
-			.WithDescription($"Returns user login locations. Returns `{nameof(UserLocationLogsReadModel)}` on success.");
-}
+	public static EndpointGroup Group => EndpointGroups.LoginLocations;
+	public static string Route => "location-logs";
 
-internal sealed class GetCurrentUserLocationLogsHandler(
-	UsersDbContext dbContext
-) : IHttpRequestHandler<GetCurrentUserLocationLogs>
-{
-	public async Task<IResult> Handle(GetCurrentUserLocationLogs request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces<UserLocationLogsReadModel>()
+		.RequireAuthorization()
+		.WithDescription($"Returns user login locations. Returns `{nameof(UserLocationLogsReadModel)}` on success.");
+
+	public static async Task<IResult> Handle([AsParameters] GetCurrentUserLocationLogs request, CancellationToken cancellationToken)
 	{
 		var userId = request.CurrentUser.Id;
 
-		var logs = await dbContext.UserLocationLogs
+		var logs = await request.DbContext.UserLocationLogs
 			.Where(ull => ull.UserId == userId)
 			.OrderByDescending(ull => ull.OccuredAt)
 			.ToListAsync(cancellationToken);

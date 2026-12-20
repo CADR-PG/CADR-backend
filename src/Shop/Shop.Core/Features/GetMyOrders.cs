@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -11,7 +11,9 @@ using Shop.Core.Services;
 
 namespace Shop.Core.Features;
 
-internal sealed record GetMyOrders(CurrentUser CurrentUser) : IHttpRequest
+internal readonly record struct GetMyOrders(
+	CurrentUser CurrentUser,
+	[FromServices] ShopDbContext DbContext)
 {
 	internal record Item(
 		Guid OrderId,
@@ -26,22 +28,21 @@ internal sealed record GetMyOrders(CurrentUser CurrentUser) : IHttpRequest
 		DateTime CreatedAt);
 }
 
-internal sealed class GetMyOrdersEndpoint : IEndpoint
-{
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetMyOrders, GetMyOrdersHandler>("orders")
-		.Produces<IReadOnlyList<GetMyOrders.Item>>()
-		.RequireAuthorization()
-		.ProducesError(401, "`UnauthorizedError`");
-}
-
-internal sealed class GetMyOrdersHandler(ShopDbContext dbContext) : IHttpRequestHandler<GetMyOrders>
+internal sealed class GetMyOrdersEndpoint : IGetEndpoint
 {
 	private const int Limit = 50;
 
-	public async Task<IResult> Handle(GetMyOrders request, CancellationToken cancellationToken)
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "orders";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces<IReadOnlyList<GetMyOrders.Item>>()
+		.RequireAuthorization()
+		.ProducesError(401, "`UnauthorizedError`");
+
+	public static async Task<IResult> Handle([AsParameters] GetMyOrders request, CancellationToken cancellationToken)
 	{
-		var orders = await dbContext.Orders
+		var orders = await request.DbContext.Orders
 			.Where(order => order.UserId == request.CurrentUser.Id)
 			.OrderByDescending(order => order.CreatedAt)
 			.Take(Limit)
@@ -49,7 +50,7 @@ internal sealed class GetMyOrdersHandler(ShopDbContext dbContext) : IHttpRequest
 			{
 				order.Id,
 				order.GameId,
-				GameTitle = dbContext.Games.Where(game => game.Id == order.GameId).Select(game => game.Title).FirstOrDefault(),
+				GameTitle = request.DbContext.Games.Where(game => game.Id == order.GameId).Select(game => game.Title).FirstOrDefault(),
 				order.CheckoutSessionId,
 				order.Amount,
 				order.Currency,

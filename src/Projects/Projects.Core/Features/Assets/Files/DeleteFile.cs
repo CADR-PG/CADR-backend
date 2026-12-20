@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Shared.Endpoints;
@@ -10,28 +9,29 @@ using Shared.Endpoints.Results;
 namespace Projects.Core.Features.Assets.Files;
 
 
-internal sealed record DeleteFile([FromRoute] Guid ProjectId, [FromRoute] Guid FileId) : IHttpRequest;
+internal readonly record struct DeleteFile(
+	[FromRoute] Guid ProjectId,
+	[FromRoute] Guid FileId,
+	[FromServices] ProjectsDbContext DbContext);
 
-internal sealed class DeleteFileEndpoint : IEndpoint
+internal sealed class DeleteFileEndpoint : IDeleteEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapDelete<DeleteFile, DeleteFileHandler>("{ProjectId}/assets/files/{FileId}")
+	public static EndpointGroup Group => EndpointGroups.Files;
+	public static string Route => "{ProjectId}/assets/files/{FileId}";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(StatusCodes.Status204NoContent)
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`ProjectAssetsFileNotFound`");
-}
 
-// TODO: zmiany zwiazane z DeleteDirectory.cs
-internal sealed class DeleteFileHandler(
-	ProjectsDbContext dbContext
-	) : IHttpRequestHandler<DeleteFile>
-{
-	public async Task<IResult> Handle(DeleteFile request, CancellationToken cancellationToken)
+	// TODO: zmiany zwiazane z DeleteDirectory.cs
+	public static async Task<IResult> Handle([AsParameters] DeleteFile request, CancellationToken cancellationToken)
 	{
-		var (projectId, fileId) = request;
+		var projectId = request.ProjectId;
+		var fileId = request.FileId;
 
-		var deletedCount = await dbContext.AssetsFiles
+		var deletedCount = await request.DbContext.AssetsFiles
 			.Where(x => x.ProjectId == projectId && x.Id == fileId)
 			.ExecuteUpdateAsync(stc => stc.SetProperty(af => af.DirectoryId, null as Guid?), cancellationToken);
 

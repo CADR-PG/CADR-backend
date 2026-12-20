@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Projects.Core.Entities;
@@ -12,27 +11,26 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Projects.Core.Features.Assets;
 
-internal sealed record GetProjectAssets([FromRoute] Guid ProjectId) : IHttpRequest;
+internal readonly record struct GetProjectAssets(
+	[FromRoute] Guid ProjectId,
+	[FromServices] ProjectsDbContext DbContext);
 
-internal sealed class GetProjectAssetsEndpoint() : IEndpoint
+internal sealed class GetProjectAssetsEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapGet<GetProjectAssets, GetAssetsTreeHandler>("{ProjectId}/assets")
+	public static EndpointGroup Group => EndpointGroups.Assets;
+	public static string Route => "{ProjectId}/assets";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<ProjectsAssetsReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`ProjectNotFound`");
-}
 
-internal sealed class GetAssetsTreeHandler(
-	ProjectsDbContext dbContext
-	) : IHttpRequestHandler<GetProjectAssets>
-{
-	public async Task<IResult> Handle(GetProjectAssets request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] GetProjectAssets request, CancellationToken cancellationToken)
 	{
 		var projectId = request.ProjectId;
 
-		var assets = await dbContext.AssetsDirectories
+		var assets = await request.DbContext.AssetsDirectories
 			.Include(x => x.Files)
 			.Where(a => a.ProjectId == projectId)
 			.ToListAsync(cancellationToken);

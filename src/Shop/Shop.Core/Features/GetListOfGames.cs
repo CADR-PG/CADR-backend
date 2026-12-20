@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
@@ -12,26 +12,25 @@ using Shop.Core.Services;
 
 namespace Shop.Core.Features;
 
-internal record struct GetListOfGames(CurrentUser CurrentUser) : IHttpRequest;
+internal readonly record struct GetListOfGames(
+	CurrentUser CurrentUser,
+	[FromServices] ShopDbContext DbContext,
+	[FromServices] WalletCurrencyService WalletCurrencyService);
 
-internal sealed class GetListOfGamesEndpoint : IEndpoint
+internal sealed class GetListOfGamesEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) =>
-		endpoints.MapGet<GetListOfGames, GetListOfGamesHandler>("games-list")
-			.RequireAuthorization()
-			.ProducesError(401, "UnauthorizedError");
-}
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "games-list";
 
-internal sealed class GetListOfGamesHandler(
-	ShopDbContext dbContext,
-	WalletCurrencyService walletCurrencyService
-) : IHttpRequestHandler<GetListOfGames>
-{
-	public async Task<IResult> Handle(GetListOfGames request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.RequireAuthorization()
+		.ProducesError(401, "UnauthorizedError");
+
+	public static async Task<IResult> Handle([AsParameters] GetListOfGames request, CancellationToken cancellationToken)
 	{
-		var currency = await walletCurrencyService.Resolve(request.CurrentUser.Id, cancellationToken);
+		var currency = await request.WalletCurrencyService.Resolve(request.CurrentUser.Id, cancellationToken);
 
-		var gamesList = dbContext.Games
+		var gamesList = request.DbContext.Games
 			.Where(x => x.State == GameStates.Published)
 			.Where(GameReadModel.HasPriceIn(currency))
 			.Select(GameReadModel.Projection(currency));

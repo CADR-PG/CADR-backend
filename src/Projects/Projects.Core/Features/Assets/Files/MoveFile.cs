@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Shared.Endpoints;
@@ -11,43 +10,46 @@ using Shared.Endpoints.Validation;
 
 namespace Projects.Core.Features.Assets.Files;
 
-internal sealed record MoveFile([FromRoute] Guid ProjectId, [FromRoute] Guid FileId, [FromBody] MoveFile.Data Body) : IHttpRequest
+internal readonly record struct MoveFile(
+	[FromRoute] Guid ProjectId,
+	[FromRoute] Guid FileId,
+	[FromBody] MoveFile.Data Body,
+	[FromServices] ProjectsDbContext DbContext)
 {
 	internal record Data(Guid TargetDirectoryId);
 }
 
-internal sealed class MoveFileEndpoint : IEndpoint
+internal sealed class MoveFileEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<MoveFile, MoveFileHandler>("{ProjectId}/assets/file/{FileId}/move")
+	public static EndpointGroup Group => EndpointGroups.Files;
+	public static string Route => "{ProjectId}/assets/file/{FileId}/move";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces(StatusCodes.Status204NoContent)
 		.AddValidation<MoveFile.Data>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`ProjectAssetsFileNotFound`")
 		.ProducesError(400, "`DirectoryNotFound`");
-}
 
-// TODO: dodanie walidacji czy folder istnieje
-internal sealed class MoveFileHandler(
-	ProjectsDbContext dbContext
-) : IHttpRequestHandler<MoveFile>
-{
-	public async Task<IResult> Handle(MoveFile request, CancellationToken cancellationToken)
+	// TODO: dodanie walidacji czy folder istnieje
+	public static async Task<IResult> Handle([AsParameters] MoveFile request, CancellationToken cancellationToken)
 	{
-		var (projectId, fileId, body) = request;
+		var projectId = request.ProjectId;
+		var fileId = request.FileId;
+		var body = request.Body;
 
-		if (await dbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == body.TargetDirectoryId, cancellationToken))
+		if (await request.DbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == body.TargetDirectoryId, cancellationToken))
 			return new ErrorResult("DirectoryNotFound", "Target directory does not exist.");
 
-		var file = await dbContext.AssetsFiles.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == fileId, cancellationToken);
+		var file = await request.DbContext.AssetsFiles.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == fileId, cancellationToken);
 
 		if (file is null or { DirectoryId: null })
 			return new ErrorResult("ProjectAssetsFileNotFound", "Project assets file does not exists", 404);
 
 		file.DirectoryId = body.TargetDirectoryId;
 		file.LastModifiedAt = DateTime.UtcNow;
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
 		return Results.NoContent();
 	}

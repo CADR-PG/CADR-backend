@@ -3,10 +3,10 @@ using Google.Apis.Auth;
 using Google.Apis.Auth.OAuth2.Flows;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Shared.Endpoints;
@@ -24,33 +24,33 @@ using Users.Core.Settings;
 
 namespace Users.Core.Features;
 
-internal record GoogleLogin([FromBody] GoogleLogin.Credentials Body, HttpContext HttpContext) : IHttpRequest
+internal readonly record struct GoogleLogin(
+	[FromBody] GoogleLogin.Credentials Body,
+	HttpContext HttpContext,
+	[FromServices] UsersDbContext DbContext,
+	[FromServices] ITokenProvider TokenProvider,
+	[FromServices] IIpApiClient IpApiClient,
+	[FromServices] GoogleAuthorizationCodeFlow.Initializer FlowInitializer,
+	[FromServices] CookieTokenStorage CookieTokenStorage,
+	[FromServices] UserRegistrationService UserRegistrationService)
 {
 	internal record Credentials(string Code);
 }
 
-internal sealed class GoogleLoginEndpoint : IEndpoint
+internal sealed class GoogleLoginEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints)
-		=> endpoints.MapPost<GoogleLogin, GoogleLoginHandler>("google-login")
-			.ProducesError(400,
-				$"`{nameof(Shared.Endpoints.SharedErrors.ValidationError)}` with details or `{nameof(Errors.InvalidLoginCredentialsError)}`")
-			.WithDescription($"Login with email and password. Returns `{nameof(UserReadModel)}` on success.")
-			.AddValidation<GoogleLogin.Credentials>();
-}
+	public static EndpointGroup Group => EndpointGroups.Users;
+	public static string Route => "google-login";
 
-internal sealed class GoogleLoginHandler(
-	UsersDbContext dbContext,
-	ITokenProvider tokenProvider,
-	IIpApiClient ipApiClient,
-	GoogleAuthorizationCodeFlow.Initializer flowInitializer,
-	CookieTokenStorage cookieTokenStorage,
-	UserRegistrationService userRegistrationService
-	) : IHttpRequestHandler<GoogleLogin>
-{
-	public async Task<IResult> Handle(GoogleLogin request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.ProducesError(400,
+			$"`{nameof(Shared.Endpoints.SharedErrors.ValidationError)}` with details or `{nameof(Errors.InvalidLoginCredentialsError)}`")
+		.WithDescription($"Login with email and password. Returns `{nameof(UserReadModel)}` on success.")
+		.AddValidation<GoogleLogin.Credentials>();
+
+	public static async Task<IResult> Handle([AsParameters] GoogleLogin request, CancellationToken cancellationToken)
 	{
-		using var flow = new GoogleAuthorizationCodeFlow(flowInitializer);
+		using var flow = new GoogleAuthorizationCodeFlow(request.FlowInitializer);
 		var token = await flow.ExchangeCodeForTokenAsync(
 			userId: null,
 			code: request.Body.Code,
@@ -59,7 +59,7 @@ internal sealed class GoogleLoginHandler(
 		);
 
 		var payload = await GoogleJsonWebSignature.ValidateAsync(token!.IdToken);
-		var user = await dbContext.Users.FirstOrDefaultAsync(x => x.Email == payload.Email, cancellationToken);
+		var user = await request.DbContext.Users.FirstOrDefaultAsync(x => x.Email == payload.Email, cancellationToken);
 		if (user is null)
 		{
 			user = new User()
@@ -69,20 +69,20 @@ internal sealed class GoogleLoginHandler(
 				HashedPassword = HashingService.Hash(Guid.NewGuid().ToString()),
 				LastLoggedInAt = DateTime.UtcNow,
 			};
-			await userRegistrationService.Register(user, cancellationToken);
+			await request.UserRegistrationService.Register(user, cancellationToken);
 		}
 		var ipAddress = request.HttpContext.GetClientIpAddress();
-		var ipAddressLocation = await ipApiClient.GetIpAddressGeolocationData(ipAddress);
+		var ipAddressLocation = await request.IpApiClient.GetIpAddressGeolocationData(ipAddress);
 
-		var tokens = tokenProvider.Generate(user);
+		var tokens = request.TokenProvider.Generate(user);
 		var refreshToken = CookieTokenStorage.GetRefreshToken(request.HttpContext);
-		if (await tokenProvider.GetTokenIdentifiers(refreshToken) is { } tokenIdentifiers)
+		if (await request.TokenProvider.GetTokenIdentifiers(refreshToken) is { } tokenIdentifiers)
 			user.Refresh(tokenIdentifiers.TokenId, tokens, ipAddressLocation);
 		else
 			user.Login(tokens, ipAddressLocation);
 
-		await dbContext.SaveChangesAsync(cancellationToken);
-		cookieTokenStorage.SetTokenCookies(request.HttpContext, tokens);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
+		request.CookieTokenStorage.SetTokenCookies(request.HttpContext, tokens);
 
 		var readModel = user.ToReadModel();
 		return Results.Ok(readModel);

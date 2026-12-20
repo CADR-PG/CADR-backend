@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
@@ -10,25 +10,24 @@ using Shop.Core.Entities.Catalog;
 
 namespace Shop.Core.Features;
 
-internal record struct GetUsersGamesLibrary(CurrentUser CurrentUser) : IHttpRequest;
+internal readonly record struct GetUsersGamesLibrary(
+	CurrentUser CurrentUser,
+	[FromServices] ShopDbContext DbContext);
 
-internal sealed class GetUsersGamesLibraryEndpoint : IEndpoint
+internal sealed class GetUsersGamesLibraryEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) =>
-		endpoints.MapGet<GetUsersGamesLibrary, GetUsersGamesLibraryHandler>("my-library")
-			.RequireAuthorization()
-			.Produces<OffsetPaginated<Game>>(200)
-			.ProducesError(401, "`UnauthorizedError`");
-}
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "my-library";
 
-internal sealed class GetUsersGamesLibraryHandler(
-	ShopDbContext dbContext
-) : IHttpRequestHandler<GetUsersGamesLibrary>
-{
-	public async Task<IResult> Handle(GetUsersGamesLibrary request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.RequireAuthorization()
+		.Produces<OffsetPaginated<Game>>(200)
+		.ProducesError(401, "`UnauthorizedError`");
+
+	public static async Task<IResult> Handle([AsParameters] GetUsersGamesLibrary request, CancellationToken cancellationToken)
 	{
 		var userId = request.CurrentUser.Id;
-		var usersLibraryQuery = dbContext.LibraryEntries
+		var usersLibraryQuery = request.DbContext.LibraryEntries
 			.Where(entry => entry.UserId == userId)
 			.Select(entry => entry.Game);
 

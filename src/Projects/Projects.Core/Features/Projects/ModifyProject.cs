@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Projects.Core.ReadModels;
@@ -11,26 +10,26 @@ using Shared.Endpoints.Validation;
 
 namespace Projects.Core.Features.Projects;
 
-internal sealed record ModifyProject([FromRoute] Guid ProjectId, [FromBody] ModifyProject.Data Body) : IHttpRequest
+internal readonly record struct ModifyProject(
+	[FromRoute] Guid ProjectId,
+	[FromBody] ModifyProject.Data Body,
+	[FromServices] ProjectsDbContext DbContext)
 {
 	internal sealed record Data(string Name, string Description);
 }
 
-internal sealed class ModifyProjectEndpoint : IEndpoint
+internal sealed class ModifyProjectEndpoint : IPutEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) =>
-		endpoints.MapPut<ModifyProject, ModifyProjectHandler>("modify-project/{ProjectId}")
-			.RequireAuthorization().AddValidation<ModifyProject.Data>();
-}
+	public static EndpointGroup Group => EndpointGroups.Projects;
+	public static string Route => "modify-project/{ProjectId}";
 
-internal sealed class ModifyProjectHandler(
-	ProjectsDbContext dbContext
-) : IHttpRequestHandler<ModifyProject>
-{
-	public async Task<IResult> Handle(ModifyProject request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.RequireAuthorization().AddValidation<ModifyProject.Data>();
+
+	public static async Task<IResult> Handle([AsParameters] ModifyProject request, CancellationToken cancellationToken)
 	{
 		var (name, description) = request.Body;
-		var project = await dbContext.Projects.Where(p => p.Id == request.ProjectId).FirstOrDefaultAsync(cancellationToken);
+		var project = await request.DbContext.Projects.Where(p => p.Id == request.ProjectId).FirstOrDefaultAsync(cancellationToken);
 		if (project == null)
 			return Results.NotFound();
 
@@ -38,7 +37,7 @@ internal sealed class ModifyProjectHandler(
 		project.Description = description;
 		project.LastUpdate = DateTime.UtcNow;
 
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 		var readModel = ProjectReadModel.From(project);
 
 		return Results.Ok(readModel);

@@ -58,9 +58,8 @@ public sealed class HandlerTests : IAsyncLifetime, IDisposable
 		var userId = Guid.NewGuid();
 
 		// act
-		var request = new AddProject(projectData, new CurrentUser(userId));
-		var handler = new AddProjectHandler(_dbContext);
-		var result = await handler.Handle(request, CancellationToken.None);
+		var request = new AddProject(projectData, new CurrentUser(userId), _dbContext);
+		var result = await AddProjectEndpoint.Handle(request, CancellationToken.None);
 
 		// assert
 		Assert.IsType<Ok<ProjectReadModel>>(result);
@@ -91,9 +90,8 @@ public sealed class HandlerTests : IAsyncLifetime, IDisposable
 		var fileData = new CreateFile.Data("TestFile", directory.Id, size);
 
 		// act
-		var request = new CreateFile(fileData, new CurrentUser(userId), project.Id);
-		var handler = new CreateFileHandler(_dbContext, blobServiceClient);
-		var result = await handler.Handle(request, CancellationToken.None);
+		var request = new CreateFile(fileData, new CurrentUser(userId), project.Id, _dbContext, blobServiceClient);
+		var result = await CreateFileEndpoint.Handle(request, CancellationToken.None);
 
 		// assert
 

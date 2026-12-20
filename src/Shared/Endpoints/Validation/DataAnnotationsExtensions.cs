@@ -33,7 +33,7 @@ public static class DataAnnotationsExtensions
 				var requestIndex = Array.FindIndex(parameters, x => x.ParameterType.GetProperties().Any(y => y.PropertyType == validatableType));
 				if (requestIndex == -1)
 				{
-					throw new CadrException("Missing IHttpRequest in request context.");
+					throw new CadrException("Cannot locate the request parameter for validation.");
 				}
 
 				var requestType = parameters[requestIndex].ParameterType;

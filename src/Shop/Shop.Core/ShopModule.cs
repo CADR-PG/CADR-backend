@@ -1,7 +1,6 @@
 using Azure.Identity;
 using Azure.Storage.Blobs;
 using FluentValidation;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +14,6 @@ using Shared.Modules;
 using Shared.Settings;
 using Shop.Core.Database;
 using Shop.Core.Entities.Catalog;
-using Shop.Core.Features;
 using Shop.Core.Services;
 using System.Runtime.CompilerServices;
 using Users.Contracts.Events;
@@ -34,25 +32,12 @@ public class ShopModule : IModule
 		var configuration = builder.Configuration;
 
 		AddDatabase(builder);
-		services.AddScoped<AddGameToStoreHandler>();
-		services.AddScoped<CreateSnapshotHandler>();
-		services.AddScoped<PublishVersionHandler>();
 		services.AddScoped<GameSnapshotService>();
-		services.AddScoped<GetListOfGamesHandler>();
-		services.AddScoped<BuyGameHandler>();
-		services.AddScoped<GetUsersGamesLibraryHandler>();
 		services.AddScoped<LibraryService>();
 		services.AddScoped<ShopUserService>();
 		services.AddScoped<WalletService>();
 		services.AddScoped<WalletCurrencyService>();
-		services.AddScoped<GetWalletBalanceHandler>();
-		services.AddScoped<TopUpWalletHandler>();
-		services.AddScoped<SetGamePricesHandler>();
-		services.AddScoped<RefundOrderHandler>();
-		services.AddScoped<GetMyOrdersHandler>();
 		services.AddValidatorsFromAssemblyContaining<ShopModule>(includeInternalTypes: true);
-		services.AddScoped<PlayGameHandler>();
-		services.AddScoped<GetMostPopularGamesHandler>();
 		services.AddSingleton<FilesContainerClient>();
 		services.AddAzureClients(builder =>
 		{
@@ -104,22 +89,7 @@ public class ShopModule : IModule
 	}
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
-	{
-		var shop = endpoints.MapGroup(Name.ToLowerInvariant()).WithTags(Name);
-		shop.Map<AddGameToStoreEndpoint>();
-		shop.Map<CreateSnapshotEndpoint>();
-		shop.Map<PublishVersionEndpoint>();
-		shop.Map<GetListOfGamesEndpoint>();
-		shop.Map<BuyGameEndpoint>();
-		shop.Map<GetUsersGamesLibraryEndpoint>();
-		shop.Map<GetWalletBalanceEndpoint>();
-		shop.Map<TopUpWalletEndpoint>();
-		shop.Map<SetGamePricesEndpoint>();
-		shop.Map<RefundOrderEndpoint>();
-		shop.Map<GetMyOrdersEndpoint>();
-		shop.Map<PlayGameEndpoint>();
-		shop.Map<GetMostPopularGamesEndpoint>();
-	}
+		=> endpoints.MapGeneratedEndpoints();
 
 	public async ValueTask RunInDevelopmentMode(IServiceProvider services)
 	{

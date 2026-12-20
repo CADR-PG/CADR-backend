@@ -1,7 +1,7 @@
 using FluentValidation;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
@@ -15,35 +15,35 @@ using Users.Core.Services;
 
 namespace Users.Core.Features;
 
-internal record Login([FromBody] Login.Credentials Body, HttpContext HttpContext) : IHttpRequest
+internal readonly record struct Login(
+	[FromBody] Login.Credentials Body,
+	HttpContext HttpContext,
+	[FromServices] UsersDbContext DbContext,
+	[FromServices] ITokenProvider TokenProvider,
+	[FromServices] IIpApiClient IpApiClient,
+	[FromServices] UserMailingService UserMailingService,
+	[FromServices] CookieTokenStorage CookieTokenStorage)
 {
 	internal record Credentials(string Email, string Password);
 }
 
-internal sealed class LoginEndpoint : IEndpoint
+internal sealed class LoginEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints)
-		=> endpoints.MapPost<Login, LoginHandler>("login")
-			.Produces<UserReadModel>()
-			.ProducesError(400,
-				$"`{nameof(Shared.Endpoints.SharedErrors.ValidationError)}` with details or `{nameof(Errors.InvalidLoginCredentialsError)}`")
-			.WithDescription($"Login with email and password. Returns `{nameof(UserReadModel)}` on success.")
-			.AddValidation<Login.Credentials>();
-}
+	public static EndpointGroup Group => EndpointGroups.Users;
+	public static string Route => "login";
 
-internal sealed class LoginHandler(
-	UsersDbContext dbContext,
-	ITokenProvider tokenProvider,
-	IIpApiClient ipApiClient,
-	UserMailingService userMailingService,
-	CookieTokenStorage cookieTokenStorage
-) : IHttpRequestHandler<Login>
-{
-	public async Task<IResult> Handle(Login request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces<UserReadModel>()
+		.ProducesError(400,
+			$"`{nameof(Shared.Endpoints.SharedErrors.ValidationError)}` with details or `{nameof(Errors.InvalidLoginCredentialsError)}`")
+		.WithDescription($"Login with email and password. Returns `{nameof(UserReadModel)}` on success.")
+		.AddValidation<Login.Credentials>();
+
+	public static async Task<IResult> Handle([AsParameters] Login request, CancellationToken cancellationToken)
 	{
 		var (email, password) = request.Body;
 
-		var user = await dbContext.Users
+		var user = await request.DbContext.Users
 			.Include(x => x.RefreshTokens)
 			.Include(x => x.UserLocationLogs)
 			.FirstOrDefaultAsync(x => x.Email == email, cancellationToken);
@@ -51,29 +51,29 @@ internal sealed class LoginHandler(
 			return Errors.InvalidLoginCredentialsError;
 
 		var ipAddress = request.HttpContext.GetClientIpAddress();
-		var ipAddressLocation = await ipApiClient.GetIpAddressGeolocationData(ipAddress);
+		var ipAddressLocation = await request.IpApiClient.GetIpAddressGeolocationData(ipAddress);
 
-		var tokens = tokenProvider.Generate(user);
+		var tokens = request.TokenProvider.Generate(user);
 		var refreshToken = CookieTokenStorage.GetRefreshToken(request.HttpContext);
-		if (await tokenProvider.GetTokenIdentifiers(refreshToken) is { } tokenIdentifiers)
+		if (await request.TokenProvider.GetTokenIdentifiers(refreshToken) is { } tokenIdentifiers)
 			user.Refresh(tokenIdentifiers.TokenId, tokens, ipAddressLocation);
 		else
 			user.Login(tokens, ipAddressLocation);
 
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
-		cookieTokenStorage.SetTokenCookies(request.HttpContext, tokens);
+		request.CookieTokenStorage.SetTokenCookies(request.HttpContext, tokens);
 
 		try
 		{
 			var lastUserLoginLocation = user.UserLocationLogs.MaxBy(x => x.OccuredAt);
 
-			var userSafeAccessPoints = await dbContext.UserSafeAccessPoints
+			var userSafeAccessPoints = await request.DbContext.UserSafeAccessPoints
 				.Where(x => x.UserId == user.Id)
 				.ToListAsync(cancellationToken);
 
 			if (lastUserLoginLocation is null || userSafeAccessPoints.All(x => UserLocationLog.CalculateDistanceKm(x, lastUserLoginLocation) > x.Radius))
-				await userMailingService.SendUserLoggedIn(user);
+				await request.UserMailingService.SendUserLoggedIn(user);
 		}
 #pragma warning disable CA1031
 		catch

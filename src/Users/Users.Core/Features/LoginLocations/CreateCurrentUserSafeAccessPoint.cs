@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -12,7 +11,10 @@ using Users.Core.ReadModels;
 
 namespace Users.Core.Features.LoginLocations;
 
-internal record struct CreateCurrentUserSafeAccessPoint(CurrentUser CurrentUser, [FromBody] CreateCurrentUserSafeAccessPoint.Data Body) : IHttpRequest
+internal readonly record struct CreateCurrentUserSafeAccessPoint(
+	CurrentUser CurrentUser,
+	[FromBody] CreateCurrentUserSafeAccessPoint.Data Body,
+	[FromServices] UsersDbContext DbContext)
 {
 	public sealed record Data
 	{
@@ -25,34 +27,31 @@ internal record struct CreateCurrentUserSafeAccessPoint(CurrentUser CurrentUser,
 	};
 }
 
-internal sealed class CreateCurrentUserSafeAccessPointEndpoint : IEndpoint
+internal sealed class CreateCurrentUserSafeAccessPointEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints)
-		=> endpoints.MapPost<CreateCurrentUserSafeAccessPoint, CreateCurrentUserSafeAccessPointHandler>("safe-access-points")
-			.Produces<UserSafeAccessPointReadModel>(201)
-			.ProducesError(400, $"`SafeAccessPointsLimitReached` (max. 5)")
-			.ProducesError(409, $"`SafeAccessPointAlreadyExists`")
-			.RequireAuthorization()
-			.WithDescription("Changes and returns the user safe access point for given ID.");
-}
+	public static EndpointGroup Group => EndpointGroups.LoginLocations;
+	public static string Route => "safe-access-points";
 
-internal sealed class CreateCurrentUserSafeAccessPointHandler(
-	UsersDbContext dbContext
-) : IHttpRequestHandler<CreateCurrentUserSafeAccessPoint>
-{
-	public async Task<IResult> Handle(CreateCurrentUserSafeAccessPoint request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces<UserSafeAccessPointReadModel>(201)
+		.ProducesError(400, $"`SafeAccessPointsLimitReached` (max. 5)")
+		.ProducesError(409, $"`SafeAccessPointAlreadyExists`")
+		.RequireAuthorization()
+		.WithDescription("Changes and returns the user safe access point for given ID.");
+
+	public static async Task<IResult> Handle([AsParameters] CreateCurrentUserSafeAccessPoint request, CancellationToken cancellationToken)
 	{
 		var userId = request.CurrentUser.Id;
 		var data = request.Body;
 
-		var safeAccessPointsCount = await dbContext.UserSafeAccessPoints
+		var safeAccessPointsCount = await request.DbContext.UserSafeAccessPoints
 			.Where(x => x.UserId == userId)
 			.CountAsync(cancellationToken);
 
 		if (safeAccessPointsCount >= 5)
 			return new ErrorResult("SafeAccessPointLimitReached", $"The maximum number of safe access points is 5.");
 
-		var safeAccessPointsWithGivenNameExists = await dbContext.UserSafeAccessPoints
+		var safeAccessPointsWithGivenNameExists = await request.DbContext.UserSafeAccessPoints
 			.AnyAsync(x => x.UserId == userId && x.Name == data.Name, cancellationToken);
 
 		if (safeAccessPointsWithGivenNameExists)
@@ -70,8 +69,8 @@ internal sealed class CreateCurrentUserSafeAccessPointHandler(
 			Radius = data.Radius
 		};
 
-		dbContext.UserSafeAccessPoints.Add(safeAccessPoints);
-		await dbContext.SaveChangesAsync(cancellationToken);
+		request.DbContext.UserSafeAccessPoints.Add(safeAccessPoints);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 		return Results.Created($"safe-access-points/{safeAccessPoints.Id}", UserSafeAccessPointReadModel.From(safeAccessPoints));
 	}
 }

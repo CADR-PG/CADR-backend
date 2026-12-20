@@ -10,7 +10,7 @@ internal static class EndpointDiagnostics
 	private static readonly DiagnosticDescriptor MissingBinding = Rule("CADR004", "Annotate the request of '{0}.Handle' with [AsParameters]");
 	private static readonly DiagnosticDescriptor InvalidResult = Rule("CADR005", "'{0}.Handle' must return Task<IResult>");
 	private static readonly DiagnosticDescriptor InvalidParameters = Rule("CADR006", "'{0}.Handle' must take exactly two parameters: a request and a CancellationToken");
-	public static readonly DiagnosticDescriptor InvalidVerb = Rule("CADR007", "'{0}' must implement exactly one HTTP verb interface instead of IEndpointV2 directly");
+	public static readonly DiagnosticDescriptor InvalidVerb = Rule("CADR007", "'{0}' must implement exactly one HTTP verb interface instead of IEndpoint directly");
 	public static readonly DiagnosticDescriptor DuplicateRoute = Rule("CADR008", "Route '{0}' is already registered by '{1}'");
 
 	private static DiagnosticDescriptor Rule(string id, string message) =>

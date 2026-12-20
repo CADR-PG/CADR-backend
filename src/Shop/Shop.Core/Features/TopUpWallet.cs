@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Payments.Contracts;
 using Payments.Contracts.Checkout;
 using Shared.Endpoints;
@@ -15,7 +14,12 @@ using Shop.Core.Services;
 
 namespace Shop.Core.Features;
 
-internal sealed record TopUpWallet([FromBody] TopUpWallet.Data Body, CurrentUser CurrentUser) : IHttpRequest
+internal readonly record struct TopUpWallet(
+	[FromBody] TopUpWallet.Data Body,
+	CurrentUser CurrentUser,
+	[FromServices] ShopDbContext DbContext,
+	[FromServices] WalletCurrencyService WalletCurrencyService,
+	[FromServices] IPaymentsProvider PaymentsProvider)
 {
 	internal record Data(long Amount);
 
@@ -25,36 +29,31 @@ internal sealed record TopUpWallet([FromBody] TopUpWallet.Data Body, CurrentUser
 	public const long MaxAmount = 100_000;
 }
 
-internal sealed class TopUpWalletEndpoint : IEndpoint
+internal sealed class TopUpWalletEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<TopUpWallet, TopUpWalletHandler>("wallet/top-up")
+	private const string ProductId = "wallet-top-up";
+	private const string ProductName = "CADR wallet top-up";
+
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "wallet/top-up";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<TopUpWallet.Result>()
 		.AddValidation<TopUpWallet.Data>()
 		.RequireAuthorization()
 		.ProducesError(400, "`ValidationError`")
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(404, "`NotFoundError`");
-}
 
-internal sealed class TopUpWalletHandler(
-	ShopDbContext dbContext,
-	WalletCurrencyService walletCurrencyService,
-	IPaymentsProvider paymentsProvider
-) : IHttpRequestHandler<TopUpWallet>
-{
-	private const string ProductId = "wallet-top-up";
-	private const string ProductName = "CADR wallet top-up";
-
-	public async Task<IResult> Handle(TopUpWallet request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] TopUpWallet request, CancellationToken cancellationToken)
 	{
 		var userId = request.CurrentUser.Id;
 		var amount = request.Body.Amount;
 
-		var currency = await walletCurrencyService.Resolve(userId, cancellationToken);
+		var currency = await request.WalletCurrencyService.Resolve(userId, cancellationToken);
 		var order = Order.CreateWalletTopUp(userId, amount, currency);
 
-		var session = await paymentsProvider.CreateCheckoutSession(new CheckoutRequest(
+		var session = await request.PaymentsProvider.CreateCheckoutSession(new CheckoutRequest(
 			userId,
 			ProductId,
 			ProductName,
@@ -68,8 +67,8 @@ internal sealed class TopUpWalletHandler(
 			return Results.NotFound();
 
 		order.CheckoutSessionId = session.Id;
-		await dbContext.Orders.AddAsync(order, cancellationToken);
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.Orders.AddAsync(order, cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
 		return Results.Ok(new TopUpWallet.Result(order.Id, session.Url, currency));
 	}

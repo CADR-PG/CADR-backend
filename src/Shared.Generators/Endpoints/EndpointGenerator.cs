@@ -34,7 +34,7 @@ public sealed class EndpointGenerator : IIncrementalGenerator
 		if (model.GetDeclaredSymbol(declaration, token) is not INamedTypeSymbol { IsAbstract: false } type)
 			return default;
 
-		var contract = model.Compilation.GetTypeByMetadataName("Shared.Endpoints.IEndpointV2");
+		var contract = model.Compilation.GetTypeByMetadataName("Shared.Endpoints.IEndpoint");
 		if (contract is null || !type.AllInterfaces.Contains(contract, SymbolEqualityComparer.Default))
 			return default;
 

@@ -84,7 +84,7 @@ public sealed class EndpointGeneratorTests
 	[InlineData("[AsParameters]", "", "CADR004")]
 	[InlineData("Task<IResult>", "Task<int>", "CADR005")]
 	[InlineData(", CancellationToken token", "", "CADR006")]
-	[InlineData("IGetEndpoint", "IEndpointV2", "CADR007")]
+	[InlineData("IGetEndpoint", "IEndpoint", "CADR007")]
 	public void InvalidEndpointsFailAtTheDeclaration(string original, string replacement, string id)
 	{
 		var run = Run(Source.Replace(original, replacement, StringComparison.Ordinal), out _).GetRunResult();

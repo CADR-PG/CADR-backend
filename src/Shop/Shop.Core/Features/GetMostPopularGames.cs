@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -13,27 +13,29 @@ using Shop.Core.Services;
 
 namespace Shop.Core.Features;
 
-internal record struct GetMostPopularGames(CurrentUser CurrentUser) : IHttpRequest;
+internal readonly record struct GetMostPopularGames(
+	CurrentUser CurrentUser,
+	[FromServices] ShopDbContext DbContext,
+	[FromServices] WalletCurrencyService WalletCurrencyService);
 
-internal sealed class GetMostPopularGamesEndpoint : IEndpoint
+internal sealed class GetMostPopularGamesEndpoint : IGetEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) =>
-		endpoints.MapGet<GetMostPopularGames, GetMostPopularGamesHandler>("get-most-popular-games")
-			.RequireAuthorization()
-			.Produces<OffsetPaginated<GameShopCardReadModel>>(200)
-			.ProducesError(401, "`UnauthorizedError`");
-}
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "get-most-popular-games";
 
-internal sealed class GetMostPopularGamesHandler(ShopDbContext dbContext, WalletCurrencyService walletCurrencyService) : IHttpRequestHandler<GetMostPopularGames>
-{
-	public async Task<IResult> Handle(GetMostPopularGames request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.RequireAuthorization()
+		.Produces<OffsetPaginated<GameShopCardReadModel>>(200)
+		.ProducesError(401, "`UnauthorizedError`");
+
+	public static async Task<IResult> Handle([AsParameters] GetMostPopularGames request, CancellationToken cancellationToken)
 	{
-		var currency = await walletCurrencyService.Resolve(request.CurrentUser.Id, cancellationToken);
+		var currency = await request.WalletCurrencyService.Resolve(request.CurrentUser.Id, cancellationToken);
 		var since = DateTime.UtcNow.AddDays(-7);
 
-		var topPlaysQuery = dbContext.GamePlays
+		var topPlaysQuery = request.DbContext.GamePlays
 			.Where(p => p.LastPlayedAt >= since)
-			.Where(p => dbContext.Prices.Any(price => price.GameId == p.GameId && price.Currency == currency))
+			.Where(p => request.DbContext.Prices.Any(price => price.GameId == p.GameId && price.Currency == currency))
 			.GroupBy(p => p.GameId)
 			.Select(g => new { GameId = g.Key, PlaysCount = g.Count() })
 			.OrderByDescending(x => x.PlaysCount)
@@ -44,7 +46,7 @@ internal sealed class GetMostPopularGamesHandler(ShopDbContext dbContext, Wallet
 		var gameIds = topPlaysPage.Items.Select(x => x.GameId).ToList();
 		if (gameIds.Count == 0)
 		{
-			var randomGames = await dbContext.Games
+			var randomGames = await request.DbContext.Games
 				.Include(g => g.Prices)
 				.Where(g => g.State == GameStates.Published)
 				.Where(GameReadModel.HasPriceIn(currency))
@@ -58,7 +60,7 @@ internal sealed class GetMostPopularGamesHandler(ShopDbContext dbContext, Wallet
 
 			return Results.Ok(new OffsetPaginated<GameShopCardReadModel>(randomCards, randomCards.Count, 1, 10));
 		}
-		var games = await dbContext.Games
+		var games = await request.DbContext.Games
 			.Include(g => g.Prices)
 			.Where(g => gameIds.Contains(g.Id))
 			.ToDictionaryAsync(g => g.Id, cancellationToken);

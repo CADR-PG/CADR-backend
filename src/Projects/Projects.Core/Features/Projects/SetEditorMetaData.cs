@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Shared.Endpoints;
@@ -10,24 +9,25 @@ using Shared.Endpoints.Validation;
 
 namespace Projects.Core.Features.Projects;
 
-internal sealed record SetEditorMetaData(
+internal readonly record struct SetEditorMetaData(
 	[FromRoute] Guid ProjectId,
-	[FromBody] SetEditorMetaData.Data Body) : IHttpRequest
+	[FromBody] SetEditorMetaData.Data Body,
+	[FromServices] ProjectsDbContext DbContext)
 {
 	internal record Data(object Scene, Guid MainSceneFileId);
 }
 
-internal sealed class SetEditorMetaDataEndpoint : IEndpoint
+internal sealed class SetEditorMetaDataEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) =>
-		endpoints.MapPost<SetEditorMetaData, SetEditorMetaDataHandler>("save-meta-data/{ProjectId}").RequireAuthorization().AddValidation<SetEditorMetaData>();
-}
+	public static EndpointGroup Group => EndpointGroups.Projects;
+	public static string Route => "save-meta-data/{ProjectId}";
 
-internal sealed class SetEditorMetaDataHandler(ProjectsDbContext dbContext) : IHttpRequestHandler<SetEditorMetaData>
-{
-	public async Task<IResult> Handle(SetEditorMetaData request, CancellationToken cancellationToken)
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.RequireAuthorization().AddValidation<SetEditorMetaData>();
+
+	public static async Task<IResult> Handle([AsParameters] SetEditorMetaData request, CancellationToken cancellationToken)
 	{
-		var project = await dbContext.Projects.Where(p => p.Id == request.ProjectId).FirstOrDefaultAsync(cancellationToken);
+		var project = await request.DbContext.Projects.Where(p => p.Id == request.ProjectId).FirstOrDefaultAsync(cancellationToken);
 
 		if (project == null)
 			return Results.NotFound();
@@ -42,7 +42,7 @@ internal sealed class SetEditorMetaDataHandler(ProjectsDbContext dbContext) : IH
 		if (project.MainSceneFileId is null || project.MainSceneFileId == Guid.Empty && mainSceneId != Guid.Empty)
 			project.MainSceneFileId = mainSceneId;
 
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
 		return Results.NoContent();
 	}

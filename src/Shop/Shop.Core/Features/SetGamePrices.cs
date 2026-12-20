@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
@@ -13,33 +12,33 @@ using Shop.Core.Services;
 
 namespace Shop.Core.Features;
 
-internal sealed record SetGamePrices(
+internal readonly record struct SetGamePrices(
 	[FromBody] SetGamePrices.Data Body,
 	CurrentUser CurrentUser,
-	[FromRoute] Guid GameId) : IHttpRequest
+	[FromRoute] Guid GameId,
+	[FromServices] ShopDbContext DbContext)
 {
 	internal record Data(long? AmountPln, long? AmountEur, long? AmountUsd);
 
 	internal record Result(Guid GameId, IReadOnlyDictionary<string, decimal> Prices);
 }
 
-internal sealed class SetGamePricesEndpoint : IEndpoint
+internal sealed class SetGamePricesEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<SetGamePrices, SetGamePricesHandler>("{GameId}/prices")
+	public static EndpointGroup Group => EndpointGroups.Shop;
+	public static string Route => "{GameId}/prices";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<SetGamePrices.Result>()
 		.AddValidation<SetGamePrices.Data>()
 		.RequireAuthorization()
 		.ProducesError(401, "`UnauthorizedError`")
 		.ProducesError(403, "`NotGameAuthor`")
 		.ProducesError(404, "`GameNotFound`");
-}
 
-internal sealed class SetGamePricesHandler(ShopDbContext dbContext) : IHttpRequestHandler<SetGamePrices>
-{
-	public async Task<IResult> Handle(SetGamePrices request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] SetGamePrices request, CancellationToken cancellationToken)
 	{
-		var game = await dbContext.Games
+		var game = await request.DbContext.Games
 			.Include(game => game.Prices)
 			.FirstOrDefaultAsync(game => game.Id == request.GameId, cancellationToken);
 
@@ -53,7 +52,7 @@ internal sealed class SetGamePricesHandler(ShopDbContext dbContext) : IHttpReque
 		if (amountEur is { } eur) game.SetPrice(WalletCurrencies.Eur, eur);
 		if (amountUsd is { } usd) game.SetPrice(WalletCurrencies.Usd, usd);
 
-		await dbContext.SaveChangesAsync(cancellationToken);
+		await request.DbContext.SaveChangesAsync(cancellationToken);
 
 		var prices = game.Prices.ToDictionary(price => price.Currency, price => price.Amount / Entities.Funds.Price.MinorUnitsPerUnit);
 		return Results.Ok(new SetGamePrices.Result(game.Id, prices));

@@ -95,7 +95,7 @@ internal sealed class CommunityTestHost : IAsyncDisposable
 	private static class Endpoint<TRequest> where TRequest : struct
 	{
 		public static readonly Func<TRequest, CancellationToken, Task<IResult>> Handle = typeof(CommunityModule).Assembly.GetTypes()
-			.Where(type => type.IsAssignableTo(typeof(IEndpointV2)))
+			.Where(type => type.IsAssignableTo(typeof(IEndpoint)))
 			.Select(type => type.GetMethod("Handle", [typeof(TRequest), typeof(CancellationToken)]))
 			.Single(method => method is not null)!
 			.CreateDelegate<Func<TRequest, CancellationToken, Task<IResult>>>();

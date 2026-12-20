@@ -3,7 +3,6 @@ using Azure.Storage.Sas;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Projects.Core.Database;
 using Projects.Core.Entities;
@@ -13,33 +12,34 @@ using Shared.Endpoints.Results;
 
 namespace Projects.Core.Features.Assets.Files;
 
-internal sealed record RequestFileUpload([FromRoute] Guid ProjectId, [FromRoute] Guid FileId) : IHttpRequest;
+internal readonly record struct RequestFileUpload(
+	[FromRoute] Guid ProjectId,
+	[FromRoute] Guid FileId,
+	[FromServices] ProjectsDbContext DbContext,
+	[FromServices] BlobServiceClient BlobServiceClient);
 
-internal sealed class RequestUploadEndpoint : IEndpoint
+internal sealed class RequestUploadEndpoint : IPostEndpoint
 {
-	public static void Register(IEndpointRouteBuilder endpoints) => endpoints
-		.MapPost<RequestFileUpload, RequestFileUploadHandler>("{ProjectId}/assets/files/{FileId}/move")
+	public static EndpointGroup Group => EndpointGroups.Files;
+	public static string Route => "{ProjectId}/assets/files/{FileId}/move";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
 		.Produces<AssetsFileUploadReadModel>()
 		.RequireAuthorization()
 		.ProducesError(401, "`Unauthorized`")
 		.ProducesError(404, "`ProjectAssetsFileNotFound`");
-}
 
-internal sealed class RequestFileUploadHandler(
-	ProjectsDbContext dbContext,
-	BlobServiceClient blobServiceClient
-	) : IHttpRequestHandler<RequestFileUpload>
-{
-	public async Task<IResult> Handle(RequestFileUpload request, CancellationToken cancellationToken)
+	public static async Task<IResult> Handle([AsParameters] RequestFileUpload request, CancellationToken cancellationToken)
 	{
-		var (projectId, fileId) = request;
+		var projectId = request.ProjectId;
+		var fileId = request.FileId;
 
-		var file = await dbContext.AssetsFiles.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == fileId, cancellationToken);
+		var file = await request.DbContext.AssetsFiles.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == fileId, cancellationToken);
 
 		if (file is null)
 			return new ErrorResult("ProjectAssetsFileNotFound", "Project assets file does not exists", 404);
 
-		var container = blobServiceClient.GetBlobContainerClient(AssetsFile.BlobContainerName);
+		var container = request.BlobServiceClient.GetBlobContainerClient(AssetsFile.BlobContainerName);
 		var blobClient = container.GetBlobClient(file.BlobResourceName);
 
 		var expiresOn = DateTimeOffset.UtcNow.AddMinutes(3);
