@@ -8,6 +8,7 @@ using Shared.Endpoints.Validation;
 using Shared.ValueObjects;
 using Users.Contracts.ReadModels;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 
 namespace Users.Endpoints;
@@ -35,7 +36,8 @@ internal sealed class ConfirmEmailEndpoint : IGetEndpoint
 	{
 		var user = await request.DbContext.Users
 			.Include(x => x.RefreshTokens)
-			.FirstOrDefaultAsync(x => x.Email == request.Email, cancellationToken);
+			.ByEmail(request.Email)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (user is null || !user.ConfirmEmail(request.Code))
 			return Errors.InvalidEmailConfirmationCredentialsError;

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Services;
 
 namespace Users.Endpoints;
@@ -29,7 +30,8 @@ internal sealed class SendPasswordResetEndpoint : IPostEndpoint
 	public static async Task<IResult> Handle([AsParameters] SendPasswordResetEmail request, CancellationToken cancellationToken)
 	{
 		var user = await request.DbContext.Users
-			.FirstOrDefaultAsync(x => x.Email == request.Body.Email, cancellationToken);
+			.ByEmail(request.Body.Email)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (user is null) return Results.NoContent();
 

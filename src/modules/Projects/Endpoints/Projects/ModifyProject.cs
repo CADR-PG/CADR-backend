@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Projects.ReadModels;
 using Shared.Endpoints;
 using Shared.Endpoints.Validation;
@@ -29,7 +30,7 @@ internal sealed class ModifyProjectEndpoint : IPutEndpoint
 	public static async Task<IResult> Handle([AsParameters] ModifyProject request, CancellationToken cancellationToken)
 	{
 		var (name, description) = request.Body;
-		var project = await request.DbContext.Projects.Where(p => p.Id == request.ProjectId).FirstOrDefaultAsync(cancellationToken);
+		var project = await request.DbContext.Projects.ById(request.ProjectId).FirstOrDefaultAsync(cancellationToken);
 		if (project == null)
 			return Results.NotFound();
 

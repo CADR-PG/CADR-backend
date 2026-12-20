@@ -9,6 +9,7 @@ using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
 using Users.Contracts.ReadModels;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 using Users.Services;
 
@@ -41,7 +42,8 @@ internal sealed class ChangePasswordEndpoint : IPostEndpoint
 
 		var user = await request.DbContext.Users
 			.Include(x => x.RefreshTokens)
-			.FirstOrDefaultAsync(x => x.Id == request.CurrentUser.Id, cancellationToken);
+			.ById(request.CurrentUser.Id)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (user is null || !HashingService.IsValid(currentPassword, user.HashedPassword))
 			return Errors.InvalidCurrentPasswordError;

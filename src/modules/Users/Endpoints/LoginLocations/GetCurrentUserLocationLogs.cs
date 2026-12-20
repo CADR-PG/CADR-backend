@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Entities;
 using Users.ReadModels;
 
@@ -29,8 +30,8 @@ internal sealed class GetCurrentUserLocationLogsEndpoint : IGetEndpoint
 		var userId = request.CurrentUser.Id;
 
 		var logs = await request.DbContext.UserLocationLogs
-			.Where(ull => ull.UserId == userId)
-			.OrderByDescending(ull => ull.OccuredAt)
+			.ForUser(userId)
+			.OrderByNewest()
 			.ToListAsync(cancellationToken);
 
 		var entries = logs.Select((ull, i) =>

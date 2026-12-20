@@ -6,6 +6,7 @@ using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Entities;
 using Users.ReadModels;
 
@@ -45,14 +46,16 @@ internal sealed class CreateCurrentUserSafeAccessPointEndpoint : IPostEndpoint
 		var data = request.Body;
 
 		var safeAccessPointsCount = await request.DbContext.UserSafeAccessPoints
-			.Where(x => x.UserId == userId)
+			.ForUser(userId)
 			.CountAsync(cancellationToken);
 
 		if (safeAccessPointsCount >= 5)
 			return new ErrorResult("SafeAccessPointLimitReached", $"The maximum number of safe access points is 5.");
 
 		var safeAccessPointsWithGivenNameExists = await request.DbContext.UserSafeAccessPoints
-			.AnyAsync(x => x.UserId == userId && x.Name == data.Name, cancellationToken);
+			.ForUser(userId)
+			.ByName(data.Name)
+			.AnyAsync(cancellationToken);
 
 		if (safeAccessPointsWithGivenNameExists)
 			return new ErrorResult("SafeAccessPointLimitReached", $"Safe access point with given name `{data.Name}` already exists.", 409);

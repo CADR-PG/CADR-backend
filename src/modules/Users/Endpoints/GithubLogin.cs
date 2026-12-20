@@ -10,6 +10,7 @@ using Users.Contracts.ReadModels;
 using Users.Clients.Github;
 using Users.Clients.IpApi;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Entities;
 using Users.ReadModels;
 using Users.Services;
@@ -46,7 +47,7 @@ internal sealed class GithubLoginEndpoint : IPostEndpoint
 		var token = await request.GithubOAuthClient.ExchangeCodeForToken(request.Body.Code);
 		var githubUser = await request.GithubClient.GetUser(token.AccessToken);
 
-		var user = await request.DbContext.Users.FirstOrDefaultAsync(x => x.Email == githubUser.Email, cancellationToken);
+		var user = await request.DbContext.Users.ByEmail(githubUser.Email).FirstOrDefaultAsync(cancellationToken);
 		if (user is null)
 		{
 			user = new User

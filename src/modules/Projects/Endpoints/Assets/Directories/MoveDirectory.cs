@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
@@ -37,10 +38,16 @@ internal sealed class MoveDirectoryEndpoint : IPostEndpoint
 		var directoryId = request.DirectoryId;
 		var body = request.Body;
 
-		if (await request.DbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == body.TargetDirectoryId, cancellationToken))
+		if (await request.DbContext.AssetsDirectories
+			.OutsideProject(projectId)
+			.InDirectory(body.TargetDirectoryId)
+			.AnyAsync(cancellationToken))
 			return new ErrorResult("DirectoryNotFound", "The target directory does not exist.");
 
-		var directory = await request.DbContext.AssetsDirectories.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == directoryId, cancellationToken);
+		var directory = await request.DbContext.AssetsDirectories
+			.InProject(projectId)
+			.ById(directoryId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (directory is null or { DirectoryId: null })
 			return new ErrorResult("ProjectAssetsDirectoryNotFound", "The directory to be moved does not exist.");

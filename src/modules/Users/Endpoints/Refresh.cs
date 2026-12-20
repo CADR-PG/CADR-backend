@@ -7,6 +7,7 @@ using Shared.Endpoints.Results;
 using Users.Contracts.ReadModels;
 using Users.Clients.IpApi;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 using Users.Services;
 
@@ -37,7 +38,8 @@ internal sealed class RefreshEndpoint : IPostEndpoint
 		var user = await request.DbContext.Users
 			.Include(x => x.RefreshTokens)
 			.Include(x => x.UserLocationLogs)
-			.FirstAsync(x => x.Id == identifiers.UserId, cancellationToken);
+			.ById(identifiers.UserId)
+			.FirstAsync(cancellationToken);
 
 		var ipAddress = request.HttpContext.Connection.RemoteIpAddress!.ToString();
 		var ipAddressLocation = await request.IpApiClient.GetIpAddressGeolocationData(ipAddress);

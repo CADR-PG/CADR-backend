@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
@@ -38,12 +39,20 @@ internal sealed class RenameDirectoryEndpoint : IPostEndpoint
 		var directoryId = request.DirectoryId;
 		var body = request.Body;
 
-		var directory = await request.DbContext.AssetsDirectories.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == directoryId, cancellationToken);
+		var directory = await request.DbContext.AssetsDirectories
+			.InProject(projectId)
+			.ById(directoryId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (directory is null)
 			return new ErrorResult("ProjectAssetsDirectoryNotFound", "Project assets directory not found", 404);
 
-		if (await request.DbContext.AssetsFiles.AnyAsync(x => x.Id != directoryId && x.ProjectId == projectId && x.DirectoryId == directory.DirectoryId && x.Name == body.Name, cancellationToken))
+		if (await request.DbContext.AssetsFiles
+			.ExcludingId(directoryId)
+			.InProject(projectId)
+			.InDirectory(directory.DirectoryId)
+			.ByName(body.Name)
+			.AnyAsync(cancellationToken))
 			return new ErrorResult("DictionaryNameConflict", "Dictionary with the same name already exists.", 409);
 
 		directory.Name = body.Name;

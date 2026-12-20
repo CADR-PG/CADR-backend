@@ -9,6 +9,7 @@ using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
 using Users.Contracts.ReadModels;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 using Users.Services;
 
@@ -40,11 +41,12 @@ internal sealed class ChangeEmailEndpoint : IPostEndpoint
 	{
 		var newEmail = request.Body.NewEmail.ToLowerInvariant();
 
-		var emailAlreadyTaken = await request.DbContext.Users.AnyAsync(u => newEmail == u.Email, cancellationToken);
+		var emailAlreadyTaken = await request.DbContext.Users.ByEmail(newEmail).AnyAsync(cancellationToken);
 		if (emailAlreadyTaken) return Errors.EmailAlreadyTakenError;
 
 		var user = await request.DbContext.Users
-			.FirstAsync(x => x.Id == request.CurrentUser.Id, cancellationToken);
+			.ById(request.CurrentUser.Id)
+			.FirstAsync(cancellationToken);
 
 		user.Email = newEmail;
 		user.SetupEmailConfirmation(request.Body.NewEmail);

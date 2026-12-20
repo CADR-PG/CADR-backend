@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Users.Database;
+using Users.Database.Extensions;
 
 namespace Users.Endpoints.LoginLocations;
 
@@ -28,7 +29,8 @@ internal sealed class DeleteCurrentUserSafeAccessPointEndpoint : IDeleteEndpoint
 		var userId = request.CurrentUser.Id;
 
 		await request.DbContext.UserSafeAccessPoints
-			.Where(x => x.UserId == userId && x.Id == request.PointId)
+			.ForUser(userId)
+			.ById(request.PointId)
 			.ExecuteDeleteAsync(cancellationToken);
 
 		return Results.NoContent();

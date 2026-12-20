@@ -6,6 +6,7 @@ using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 
 namespace Users.Endpoints.LoginLocations;
@@ -43,7 +44,8 @@ internal sealed class ChangeCurrentUserSafeAccessPointEndpoint : IPutEndpoint
 		var data = request.Body;
 
 		var safeAccessPoints = await request.DbContext.UserSafeAccessPoints
-			.Where(x => x.UserId == userId && x.Id == request.PointId)
+			.ForUser(userId)
+			.ById(request.PointId)
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (safeAccessPoints is null)

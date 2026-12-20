@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Projects.Entities;
 using Projects.ReadModels;
 using Shared.Endpoints;
@@ -32,7 +33,7 @@ internal sealed class GetProjectAssetsEndpoint : IGetEndpoint
 
 		var assets = await request.DbContext.AssetsDirectories
 			.Include(x => x.Files)
-			.Where(a => a.ProjectId == projectId)
+			.InProject(projectId)
 			.ToListAsync(cancellationToken);
 
 		if (assets.Count == 0)

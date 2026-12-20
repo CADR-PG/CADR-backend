@@ -7,6 +7,7 @@ using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
 using Users.Contracts.ReadModels;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 using Users.Services;
 
@@ -32,7 +33,8 @@ internal sealed class ResendEmailConfirmationEndpoint : IPostEndpoint
 	public static async Task<IResult> Handle([AsParameters] ResendEmailConfirmation request, CancellationToken cancellationToken)
 	{
 		var user = await request.DbContext.Users
-			.FirstAsync(x => x.Email == request.Email, cancellationToken);
+			.ByEmail(request.Email)
+			.FirstAsync(cancellationToken);
 
 		if (user.EmailConfirmation.SentAt > DateTime.UtcNow.AddMinutes(-1))
 			return Errors.ResendConfirmationTimeLimitError;

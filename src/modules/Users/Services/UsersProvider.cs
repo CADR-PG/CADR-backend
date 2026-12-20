@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Shared.ValueObjects;
 using Users.Contracts;
 using Users.Contracts.ReadModels;
-using Users.Clients.IpApi;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 
 namespace Users.Services;
@@ -14,7 +14,8 @@ internal sealed class UsersProvider(UsersDbContext dbContext) : IUsersProvider
 	{
 		var user = await dbContext.Users
 			.AsNoTracking()
-			.FirstOrDefaultAsync(user => user.Id == userId, cancellationToken);
+			.ById(userId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		return user?.ToReadModel();
 	}
@@ -26,11 +27,11 @@ internal sealed class UsersProvider(UsersDbContext dbContext) : IUsersProvider
 		var query = dbContext.Users.AsNoTracking();
 
 		if (after is { } afterId)
-			query = query.Where(user => user.Id > afterId);
+			query = query.After(afterId);
 
 		// Index-only scan of the primary key.
 		return await query
-			.OrderBy(user => user.Id)
+			.OrderById()
 			.Take(limit)
 			.Select(user => user.Id)
 			.ToListAsync(cancellationToken);
@@ -43,7 +44,7 @@ internal sealed class UsersProvider(UsersDbContext dbContext) : IUsersProvider
 		// Projection - reads only the needed columns.
 		return await dbContext.Users
 			.AsNoTracking()
-			.Where(user => userIds.Contains(user.Id))
+			.ByIds(userIds)
 			.Select(user => new UserReadModel(user.Id, user.Email, user.EmailConfirmation.IsConfirmed, user.LastLoggedInAt))
 			.ToListAsync(cancellationToken);
 	}
@@ -51,8 +52,9 @@ internal sealed class UsersProvider(UsersDbContext dbContext) : IUsersProvider
 	public async Task<string?> GetLastLoginCountry(UserId userId, CancellationToken cancellationToken)
 		=> await dbContext.UserLocationLogs
 			.AsNoTracking()
-			.Where(log => log.UserId == userId && log.IpAddress != IpApiDefaults.FallbackIpAddress)
-			.OrderByDescending(log => log.OccuredAt)
+			.ForUser(userId)
+			.WithoutFallbackIpAddress()
+			.OrderByNewest()
 			.Select(log => log.Country)
 			.FirstOrDefaultAsync(cancellationToken);
 }

@@ -9,6 +9,7 @@ using Shared.Endpoints.Validation;
 using Users.Contracts.ReadModels;
 using Users.Clients.IpApi;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Entities;
 using Users.ReadModels;
 using Users.Services;
@@ -46,7 +47,8 @@ internal sealed class LoginEndpoint : IPostEndpoint
 		var user = await request.DbContext.Users
 			.Include(x => x.RefreshTokens)
 			.Include(x => x.UserLocationLogs)
-			.FirstOrDefaultAsync(x => x.Email == email, cancellationToken);
+			.ByEmail(email)
+			.FirstOrDefaultAsync(cancellationToken);
 		if (user is null || !HashingService.IsValid(password, user.HashedPassword))
 			return Errors.InvalidLoginCredentialsError;
 
@@ -69,7 +71,7 @@ internal sealed class LoginEndpoint : IPostEndpoint
 			var lastUserLoginLocation = user.UserLocationLogs.MaxBy(x => x.OccuredAt);
 
 			var userSafeAccessPoints = await request.DbContext.UserSafeAccessPoints
-				.Where(x => x.UserId == user.Id)
+				.ForUser(user.Id)
 				.ToListAsync(cancellationToken);
 
 			if (lastUserLoginLocation is null || userSafeAccessPoints.All(x => UserLocationLog.CalculateDistanceKm(x, lastUserLoginLocation) > x.Radius))

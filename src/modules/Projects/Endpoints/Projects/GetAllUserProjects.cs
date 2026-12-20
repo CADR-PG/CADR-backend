@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Services;
@@ -22,7 +23,7 @@ internal sealed class GetAllUserProjectsEndpoint : IGetEndpoint
 
 	public static async Task<IResult> Handle([AsParameters] GetAllUserProjects request, CancellationToken cancellationToken)
 	{
-		var projects = request.DbContext.Projects.Where(p => p.UserId == request.CurrentUser.Id);
+		var projects = request.DbContext.Projects.ForUser(request.CurrentUser.Id);
 		var paginatedProjects = await OffsetPaginated.Create(projects, cancellationToken: cancellationToken);
 		return Results.Ok(paginatedProjects);
 	}

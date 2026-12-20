@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Projects.ReadModels;
 using Shared.Endpoints;
 using System.Text.Json;
@@ -24,7 +25,7 @@ internal sealed class LoadProjectEndpoint : IGetEndpoint
 	public static async Task<IResult> Handle([AsParameters] LoadProject request, CancellationToken cancellationToken)
 	{
 		var projectId = request.ProjectId;
-		var project = await request.DbContext.Projects.Where(p => p.Id == projectId).FirstAsync(cancellationToken);
+		var project = await request.DbContext.Projects.ById(projectId).FirstAsync(cancellationToken);
 		var sceneString = project.EditorMetaData;
 
 		if (string.IsNullOrEmpty(sceneString))

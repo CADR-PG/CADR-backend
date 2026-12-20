@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
 
@@ -32,7 +33,8 @@ internal sealed class DeleteFileEndpoint : IDeleteEndpoint
 		var fileId = request.FileId;
 
 		var deletedCount = await request.DbContext.AssetsFiles
-			.Where(x => x.ProjectId == projectId && x.Id == fileId)
+			.InProject(projectId)
+			.ById(fileId)
 			.ExecuteUpdateAsync(stc => stc.SetProperty(af => af.DirectoryId, null as Guid?), cancellationToken);
 
 		return deletedCount == 1

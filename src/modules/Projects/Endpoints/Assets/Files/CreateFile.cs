@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Projects.Entities;
 using Projects.ReadModels;
 using Shared.Endpoints;
@@ -42,10 +43,10 @@ internal sealed class CreateFileEndpoint : IPostEndpoint
 		var (assetName, directoryId, sizeInBytes) = request.Body;
 		var projectId = request.ProjectId;
 
-		if (await request.DbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == directoryId, cancellationToken))
+		if (await request.DbContext.AssetsDirectories.OutsideProject(projectId).InDirectory(directoryId).AnyAsync(cancellationToken))
 			return new ErrorResult("DirectoryNotFound", "Target directory does not exist.");
 
-		if (await request.DbContext.AssetsFiles.AnyAsync(x => x.ProjectId == projectId && x.DirectoryId == directoryId && x.Name == assetName, cancellationToken))
+		if (await request.DbContext.AssetsFiles.InProject(projectId).InDirectory(directoryId).ByName(assetName).AnyAsync(cancellationToken))
 			return new ErrorResult("AssetNameConflict", "Asset with the same name already exists in directory.", 409);
 
 		var file = AssetsFile.Create(projectId, directoryId, assetName, sizeInBytes);

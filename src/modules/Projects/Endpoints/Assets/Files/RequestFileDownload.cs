@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Projects.Entities;
 using Projects.ReadModels;
 using Shared.Endpoints;
@@ -34,7 +35,7 @@ internal sealed class RequestFileDownloadEndpoint : IPostEndpoint
 		var projectId = request.ProjectId;
 		var fileId = request.FileId;
 
-		var file = await request.DbContext.AssetsFiles.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == fileId, cancellationToken);
+		var file = await request.DbContext.AssetsFiles.InProject(projectId).ById(fileId).FirstOrDefaultAsync(cancellationToken);
 
 		if (file is null)
 			return new ErrorResult("ProjectAssetsFileNotFound", "Project assets file does not exists", 404);

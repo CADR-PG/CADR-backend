@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Shared.Endpoints;
 using Shared.Endpoints.Validation;
 
@@ -26,7 +27,7 @@ internal sealed class DeleteProjectEndpoint : IPostEndpoint
 
 	public static async Task<IResult> Handle([AsParameters] DeleteProject request, CancellationToken cancellationToken)
 	{
-		var project = await request.DbContext.Projects.Where(p => p.Id == request.ProjectId).FirstOrDefaultAsync(cancellationToken);
+		var project = await request.DbContext.Projects.ById(request.ProjectId).FirstOrDefaultAsync(cancellationToken);
 
 		if (project == null)
 			return Results.NotFound();

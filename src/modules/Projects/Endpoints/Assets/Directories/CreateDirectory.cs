@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Projects.Entities;
 using Projects.ReadModels;
 using Shared.Endpoints;
@@ -40,13 +41,17 @@ internal sealed class CreateDirectoryEndpoint : IPostEndpoint
 	{
 		var (name, parentDirectoryId) = request.Body;
 
-		if (!await request.DbContext.Projects.AnyAsync(x => x.Id == request.ProjectId, cancellationToken))
+		if (!await request.DbContext.Projects.ById(request.ProjectId).AnyAsync(cancellationToken))
 			return new ErrorResult("ProjectNotFound", "Project does not exist");
 
-		if (!await request.DbContext.AssetsDirectories.AnyAsync(x => x.Id == parentDirectoryId, cancellationToken))
+		if (!await request.DbContext.AssetsDirectories.ById(parentDirectoryId).AnyAsync(cancellationToken))
 			return new ErrorResult("ProjectAssetsDirectoryNotFound", "Project assets directory does not exist");
 
-		if (await request.DbContext.AssetsFiles.AnyAsync(x => x.ProjectId == request.ProjectId && x.DirectoryId == parentDirectoryId && x.Name == name, cancellationToken))
+		if (await request.DbContext.AssetsFiles
+			.InProject(request.ProjectId)
+			.InDirectory(parentDirectoryId)
+			.ByName(name)
+			.AnyAsync(cancellationToken))
 			return new ErrorResult("DictionaryNameConflict", "Dictionary with the same name already exists.", 409);
 
 		var directory = AssetsDirectory.Create(request.ProjectId, name, parentDirectoryId);

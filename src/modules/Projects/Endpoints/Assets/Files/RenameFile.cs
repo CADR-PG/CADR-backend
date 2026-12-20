@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
@@ -38,11 +39,16 @@ internal sealed class RenameFileEndpoint : IPostEndpoint
 		var fileId = request.FileId;
 		var body = request.Body;
 
-		var file = await request.DbContext.AssetsFiles.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == fileId, cancellationToken);
+		var file = await request.DbContext.AssetsFiles.InProject(projectId).ById(fileId).FirstOrDefaultAsync(cancellationToken);
 		if (file is null)
 			return new ErrorResult("ProjectAssetsFileNotFound", "Project assets file does not exists", 404);
 
-		if (await request.DbContext.AssetsFiles.AnyAsync(x => x.Id != fileId && x.ProjectId == projectId && x.DirectoryId == file.Id && x.Name == body.Name, cancellationToken))
+		if (await request.DbContext.AssetsFiles
+			.ExcludingId(fileId)
+			.InProject(projectId)
+			.InDirectory(file.Id)
+			.ByName(body.Name)
+			.AnyAsync(cancellationToken))
 			return new ErrorResult("AssetNameConflict", "Asset with the same name already exists.", 409);
 
 		file.Name = body.Name;

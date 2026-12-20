@@ -17,6 +17,7 @@ using System.Text.Json;
 using Users.Contracts.ReadModels;
 using Users.Clients.IpApi;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Entities;
 using Users.ReadModels;
 using Users.Services;
@@ -59,7 +60,7 @@ internal sealed class GoogleLoginEndpoint : IPostEndpoint
 		);
 
 		var payload = await GoogleJsonWebSignature.ValidateAsync(token!.IdToken);
-		var user = await request.DbContext.Users.FirstOrDefaultAsync(x => x.Email == payload.Email, cancellationToken);
+		var user = await request.DbContext.Users.ByEmail(payload.Email).FirstOrDefaultAsync(cancellationToken);
 		if (user is null)
 		{
 			user = new User()

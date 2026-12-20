@@ -7,6 +7,7 @@ using Shared.Endpoints;
 using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Services;
 
 namespace Users.Endpoints;
@@ -33,7 +34,9 @@ internal sealed class ResetPasswordWithTokenEndpoint : IPostEndpoint
 	public static async Task<IResult> Handle([AsParameters] ResetPasswordWithToken request, CancellationToken cancellationToken)
 	{
 		var user = await request.DbContext.Users
-			.FirstOrDefaultAsync(x => x.Email == request.Body.Email && x.PasswordResetToken == request.Body.Token, cancellationToken);
+			.ByEmail(request.Body.Email)
+			.WithPasswordResetToken(request.Body.Token)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (user is null || user.PasswordResetExpiresAt < DateTime.UtcNow) return Errors.InvalidPasswordResetToken;
 

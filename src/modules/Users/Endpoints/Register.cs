@@ -7,6 +7,7 @@ using Shared.Endpoints;
 using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Entities;
 using Users.Services;
 
@@ -36,7 +37,7 @@ internal sealed class RegisterEndpoint : IPostEndpoint
 	{
 		var (email, password) = request.Body;
 
-		var existingUser = await request.DbContext.Users.FirstOrDefaultAsync(u => email == u.Email, cancellationToken);
+		var existingUser = await request.DbContext.Users.ByEmail(email).FirstOrDefaultAsync(cancellationToken);
 		if (existingUser is not null) return Errors.EmailAlreadyTakenError;
 
 		var user = new User

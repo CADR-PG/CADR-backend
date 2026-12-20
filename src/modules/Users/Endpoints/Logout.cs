@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.Services;
 
 namespace Users.Endpoints;
@@ -30,7 +31,8 @@ internal sealed class LogoutEndpoint : IPostEndpoint
 		{
 			var user = await request.DbContext.Users
 				.Include(x => x.RefreshTokens)
-				.FirstAsync(x => x.Id == identifiers.UserId, cancellationToken);
+				.ById(identifiers.UserId)
+				.FirstAsync(cancellationToken);
 
 			user.Logout(identifiers.TokenId);
 		}

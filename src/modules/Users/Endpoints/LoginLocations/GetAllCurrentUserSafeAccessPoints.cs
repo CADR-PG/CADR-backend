@@ -7,6 +7,7 @@ using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
 using Shared.Services;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 
 namespace Users.Endpoints.LoginLocations;
@@ -31,8 +32,8 @@ internal sealed class GetAllCurrentUserSafeAccessPointsEndpoint : IGetEndpoint
 		var userId = request.CurrentUser.Id;
 
 		var safeAccessPoints = await request.DbContext.UserSafeAccessPoints
-			.Where(x => x.UserId == userId)
-			.OrderByDescending(x => x.CreatedAt)
+			.ForUser(userId)
+			.OrderByNewest()
 			.ToListAsync(cancellationToken);
 
 		return Results.Ok(Listed.From(safeAccessPoints));

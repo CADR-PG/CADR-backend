@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
 
@@ -37,7 +38,8 @@ internal sealed class DeleteDirectoryEndpoint : IDeleteEndpoint
 		var directoryId = request.DirectoryId;
 
 		var deletedCount = await request.DbContext.AssetsDirectories
-			.Where(x => x.ProjectId == projectId && x.Id == directoryId)
+			.InProject(projectId)
+			.ById(directoryId)
 			.ExecuteDeleteAsync(cancellationToken);
 
 		return deletedCount == 1

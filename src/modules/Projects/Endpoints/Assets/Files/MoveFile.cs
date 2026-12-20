@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
@@ -39,10 +40,13 @@ internal sealed class MoveFileEndpoint : IPostEndpoint
 		var fileId = request.FileId;
 		var body = request.Body;
 
-		if (await request.DbContext.AssetsDirectories.AnyAsync(x => x.ProjectId != projectId && x.DirectoryId == body.TargetDirectoryId, cancellationToken))
+		if (await request.DbContext.AssetsDirectories
+			.OutsideProject(projectId)
+			.InDirectory(body.TargetDirectoryId)
+			.AnyAsync(cancellationToken))
 			return new ErrorResult("DirectoryNotFound", "Target directory does not exist.");
 
-		var file = await request.DbContext.AssetsFiles.FirstOrDefaultAsync(af => af.ProjectId == projectId && af.Id == fileId, cancellationToken);
+		var file = await request.DbContext.AssetsFiles.InProject(projectId).ById(fileId).FirstOrDefaultAsync(cancellationToken);
 
 		if (file is null or { DirectoryId: null })
 			return new ErrorResult("ProjectAssetsFileNotFound", "Project assets file does not exists", 404);

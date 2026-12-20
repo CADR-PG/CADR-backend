@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Projects.Database;
+using Projects.Database.Extensions;
 using Projects.Entities;
 using Projects.ReadModels;
 using Shared.Endpoints;
@@ -36,7 +37,10 @@ internal sealed class AddProjectEndpoint : IPostEndpoint
 	{
 		var (name, description) = request.Body;
 		var currentUser = request.CurrentUser;
-		var exists = await request.DbContext.Projects.Where(p => p.UserId == currentUser.Id).AnyAsync(p => p.Name == name && p.Description == description, cancellationToken);
+		var exists = await request.DbContext.Projects
+			.ForUser(currentUser.Id)
+			.WithNameAndDescription(name, description)
+			.AnyAsync(cancellationToken);
 		if (exists)
 			return Errors.ProjectWithThisNameAlreadyExists;
 		var project = new Project

@@ -7,6 +7,7 @@ using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
 using Users.Contracts.ReadModels;
 using Users.Database;
+using Users.Database.Extensions;
 using Users.ReadModels;
 
 namespace Users.Endpoints;
@@ -29,7 +30,8 @@ internal sealed class GetCurrentUserEndpoint : IGetEndpoint
 	public static async Task<IResult> Handle([AsParameters] GetCurrentUser request, CancellationToken cancellationToken)
 	{
 		var user = await request.DbContext.Users
-			.FirstAsync(x => x.Id == request.CurrentUser.Id, cancellationToken);
+			.ById(request.CurrentUser.Id)
+			.FirstAsync(cancellationToken);
 
 		var readModel = user.ToReadModel();
 		return Results.Ok(readModel);
