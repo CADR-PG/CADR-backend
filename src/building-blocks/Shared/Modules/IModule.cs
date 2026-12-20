@@ -21,5 +21,5 @@ public interface IModule
 	public void RegisterFunctions(IHostApplicationBuilder builder) { }
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints);
-	public ValueTask RunInDevelopmentMode(IServiceProvider services) => ValueTask.CompletedTask;
+	public ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 }

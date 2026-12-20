@@ -134,14 +134,14 @@ public class CommunityModule : IModule
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
 
-	public async ValueTask RunInDevelopmentMode(IServiceProvider services)
+	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
 	{
-		await services.GetRequiredService<AvatarStorage>().CreateContainerIfNotExists(CancellationToken.None);
+		await services.GetRequiredService<AvatarStorage>().CreateContainerIfNotExists(cancellationToken);
 
 		var dbContext = services.GetRequiredService<CommunityDbContext>();
 
 		if (!dbContext.Database.GetMigrations().Any()) return;
 
-		await dbContext.Database.MigrateAsync();
+		await dbContext.Database.MigrateAsync(cancellationToken);
 	}
 }

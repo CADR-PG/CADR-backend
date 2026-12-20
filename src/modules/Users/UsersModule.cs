@@ -18,6 +18,7 @@ using Users.Contracts.Events;
 using Users.Clients.Github;
 using Users.Clients.IpApi;
 using Users.Database;
+using Users.Database.Seeding;
 using Users.Services;
 using Users.Settings;
 using Wolverine;
@@ -120,9 +121,11 @@ public class UsersModule : IModule
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
 
-	public async ValueTask RunInDevelopmentMode(IServiceProvider services)
+	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
 	{
 		var dbContext = services.GetRequiredService<UsersDbContext>();
-		await dbContext.Database.MigrateAsync();
+		await dbContext.Database.MigrateAsync(cancellationToken);
+
+		await new UsersDatabaseSeeder(dbContext).SeedAsync(cancellationToken);
 	}
 }

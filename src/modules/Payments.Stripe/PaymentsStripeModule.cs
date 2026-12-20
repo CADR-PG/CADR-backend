@@ -91,9 +91,9 @@ public class PaymentsStripeModule : IModule
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
 
-	public async ValueTask RunInDevelopmentMode(IServiceProvider services)
+	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
 	{
 		var dbContext = services.GetRequiredService<PaymentsStripeDbContext>();
-		await dbContext.Database.MigrateAsync();
+		await dbContext.Database.MigrateAsync(cancellationToken);
 	}
 }

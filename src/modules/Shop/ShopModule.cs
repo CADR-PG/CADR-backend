@@ -91,17 +91,17 @@ public class ShopModule : IModule
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
 
-	public async ValueTask RunInDevelopmentMode(IServiceProvider services)
+	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
 	{
 		var dbContext = services.GetRequiredService<ShopDbContext>();
-		await dbContext.Database.MigrateAsync();
+		await dbContext.Database.MigrateAsync(cancellationToken);
 
 		var blobServiceClient = services.GetRequiredService<BlobServiceClient>();
 		var containerClient = blobServiceClient.GetBlobContainerClient(GameVersion.BlobContainerName);
 
-		bool exists = await containerClient.ExistsAsync();
+		bool exists = await containerClient.ExistsAsync(cancellationToken);
 
 		if (!exists)
-			await containerClient.CreateAsync();
+			await containerClient.CreateAsync(cancellationToken: cancellationToken);
 	}
 }

@@ -68,7 +68,7 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
 
 	foreach (var module in applicationContext.Modules)
 	{
-		await module.RunInDevelopmentMode(scope.ServiceProvider);
+		await module.InitializeLocalEnvironment(scope.ServiceProvider, app.Lifetime.ApplicationStopping);
 	}
 }
 
