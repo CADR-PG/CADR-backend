@@ -2,6 +2,7 @@ using Community.Endpoints.UserProfiles;
 using Community.Models.Profiles;
 using Community.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Shared.Database;
 using Shared.Services;
 
 namespace Community.Tests.Integration;
@@ -73,6 +74,42 @@ public sealed class UserProfileTests(PostgresFixture postgres) : IntegrationTest
 			await Host.Send(s => new GetPaginatedUserProfiles(As(me), wildcard, s.DbContext, s.AvatarUrls)));
 
 		Assert.Empty(page.Items);
+	}
+
+	[Theory]
+	[InlineData("abc", "AbC", true)]
+	[InlineData("100%", "100%", true)]
+	[InlineData("100%", "1000", false)]
+	[InlineData("a_b", "a_b", true)]
+	[InlineData("a_b", "axb", false)]
+	[InlineData(@"c:\dir", @"C:\Dir", true)]
+	[InlineData(@"\%", @"\%", true)]
+	[InlineData(@"\%", @"\other", false)]
+	[InlineData(@"  a_b%\  ", @"A_B%\", true)]
+	public async Task ContainsIgnoreCaseMatchesLiteralSubstrings(string phrase, string text, bool expected)
+	{
+		var userId = await Host.CreateUser("LiteralSearch");
+		var matches = await Host.Query(db => db.UserProfiles
+			.Where(profile => profile.UserId == userId)
+			.Select(profile => EF.Functions.ContainsIgnoreCase(profile.Name + text + "!", phrase))
+			.SingleAsync());
+
+		Assert.Equal(expected, matches);
+	}
+
+	[Theory]
+	[InlineData("_", "_", true)]
+	[InlineData("_extra", "_", true)]
+	[InlineData("_extra", "x", false)]
+	public async Task ContainsIgnoreCaseTrimsThenLimitsTo100CharactersBeforeEscaping(string suffix, string ending, bool expected)
+	{
+		var userId = await Host.CreateUser("LiteralSearch");
+		var prefix = new string('x', 99);
+		var phrase = $"  {prefix}{suffix}  ";
+		var matches = await Host.Query(db => db.UserProfiles
+			.AnyAsync(profile => profile.UserId == userId && EF.Functions.ContainsIgnoreCase(profile.Name + prefix + ending, phrase)));
+
+		Assert.Equal(expected, matches);
 	}
 
 	private const int UserProfileLimit = Entities.UserProfiles.UserProfile.MaxEditsPerDay;

@@ -1,6 +1,5 @@
 using Community.Database;
 using Community.Database.Extensions;
-using Community.Entities.Friendships;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -34,7 +33,10 @@ internal sealed class CancelFriendRequestEndpoint : IPostEndpoint
 		var senderId = currentUser.Id;
 
 		var pendingFriendRequest = await dbContext.FriendRequests
-			.GetOutgoingPendingFriendRequest(friendRequestId, senderId, cancellationToken);
+			.ById(friendRequestId)
+			.Outgoing(senderId)
+			.Pending()
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (pendingFriendRequest is null)
 			return Results.NoContent();

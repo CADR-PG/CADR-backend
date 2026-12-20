@@ -1,7 +1,6 @@
 using Community.Database;
 using Community.Database.Configurations;
 using Community.Database.Extensions;
-using Community.Entities.Chats;
 using Community.ValueObjects;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -48,8 +47,8 @@ internal sealed class RenameGroupChatEndpoint : IPostEndpoint
 				$"Group name must be between 1 and {ChatConfiguration.MaxNameLength} characters.");
 
 		var chat = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
-			.Where(participant => participant.Chat!.Type == ChatType.Group)
+			.ActiveParticipant(chatId, currentUser.Id)
+			.InGroupChat()
 			.Select(participant => participant.Chat!)
 			.FirstOrDefaultAsync(cancellationToken);
 

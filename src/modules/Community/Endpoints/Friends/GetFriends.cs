@@ -40,24 +40,13 @@ internal sealed class GetFriendsEndpoint : IGetEndpoint
 
 		var baseDbQuery = dbContext.Friendships
 			.AsNoTracking()
-			.Where(friendship => friendship.LowerUserId == currentUser.Id || friendship.HigherUserId == currentUser.Id);
+			.ForUser(currentUser.Id);
 
-		if (friendId is not null)
-		{
-			baseDbQuery = baseDbQuery.Where(friendship =>
-				friendship.LowerUserId == friendId || friendship.HigherUserId == friendId);
-		}
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(friendship => friendship.LowerUserId == currentUser.Id
-				? EF.Functions.ILike(friendship.HigherUser!.Name, pattern, LikePattern.EscapeCharacter)
-				: EF.Functions.ILike(friendship.LowerUser!.Name, pattern, LikePattern.EscapeCharacter)
-			);
-		}
+		if (friendId is { } userId)
+			baseDbQuery = baseDbQuery.ForUser(userId);
 
 		var finalDbQuery = baseDbQuery
+			.Search(searchPhrase, currentUser.Id)
 			.OrderByDescending(friendship => friendship.StartedAt)
 			.Select(FriendReadModel.GetMappingExpression(currentUser.Id, avatarUrls));
 

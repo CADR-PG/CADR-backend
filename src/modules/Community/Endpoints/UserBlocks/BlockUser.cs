@@ -49,13 +49,14 @@ internal sealed class BlockUserEndpoint : IPostEndpoint
 		if (blockedUserId == currentUser.Id)
 			return new ErrorResult("UserBlock.InvalidUser", "You cannot block yourself.");
 
-		var profileExists = await dbContext.UserProfiles.AnyAsync(profile => profile.UserId == blockedUserId, cancellationToken);
+		var profileExists = await dbContext.UserProfiles.ByUserId(blockedUserId).AnyAsync(cancellationToken);
 		if (!profileExists)
 			return new ErrorResult("ProfileNotFound", "No public profile was found for the specified user ID.");
 
 		var existingReadModel = await dbContext.UserBlocks
 			.AsNoTracking()
-			.Where(userBlock => userBlock.BlockerId == currentUser.Id && userBlock.BlockedId == blockedUserId)
+			.BlockedBy(currentUser.Id)
+			.ByBlockedUserId(blockedUserId)
 			.Select(BlockedUserReadModel.GetMappingExpression(avatarUrls))
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -88,7 +89,8 @@ internal sealed class BlockUserEndpoint : IPostEndpoint
 
 		var readModel = await dbContext.UserBlocks
 			.AsNoTracking()
-			.Where(x => x.BlockerId == currentUser.Id && x.BlockedId == blockedUserId)
+			.BlockedBy(currentUser.Id)
+			.ByBlockedUserId(blockedUserId)
 			.Select(BlockedUserReadModel.GetMappingExpression(avatarUrls))
 			.FirstAsync(cancellationToken);
 

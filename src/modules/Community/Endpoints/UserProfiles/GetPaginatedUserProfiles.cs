@@ -36,20 +36,10 @@ internal sealed class GetPaginatedUserProfilesEndpoint : IGetEndpoint
 	{
 		var (currentUser, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
-		var baseDbQuery = dbContext.UserProfiles
+		var finalDbQuery = dbContext.UserProfiles
 			.AsNoTracking()
-			.Where(userProfile => userProfile.UserId != currentUser.Id)
-			.Where(userProfile => !dbContext.UserBlocks.Any(userBlock =>
-				(userBlock.BlockerId == currentUser.Id && userBlock.BlockedId == userProfile.UserId) ||
-				(userBlock.BlockerId == userProfile.UserId && userBlock.BlockedId == currentUser.Id)));
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(userProfile => EF.Functions.ILike(userProfile.Name, pattern, LikePattern.EscapeCharacter));
-		}
-
-		var finalDbQuery = baseDbQuery
+			.VisibleTo(dbContext, currentUser.Id)
+			.Search(searchPhrase)
 			.OrderBy(userProfile => userProfile.Name)
 			.ThenBy(userProfile => userProfile.UserId)
 			.Select(UserProfileSummaryReadModel.GetMappingExpression(avatarUrls));

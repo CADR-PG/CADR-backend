@@ -41,7 +41,10 @@ internal sealed class AcceptFriendRequestEndpoint : IPostEndpoint
 		var friendRequest = await dbContext.FriendRequests
 			.Include(x => x.SenderProfile)
 			.AsNoTracking()
-			.GetIncomingPendingFriendRequest(friendRequestId, receiverId, cancellationToken);
+			.ById(friendRequestId)
+			.Incoming(receiverId)
+			.Pending()
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (friendRequest is null)
 			return new ErrorResult("FriendRequestNotFound", "Friend request does not exist or was cancelled", 404);

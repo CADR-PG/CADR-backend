@@ -2,7 +2,6 @@ using Community.Avatars;
 using Community.Database;
 using Community.Database.Extensions;
 using Community.Entities.Chats;
-using Community.Entities.UserProfiles;
 using Community.Models.Chats;
 using Community.Models.Profiles;
 using Community.ValueObjects;
@@ -44,8 +43,8 @@ internal sealed class GetGroupChatAddMembersCandidatesEndpoint : IGetEndpoint
 		var (currentUser, chatId, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
 		var currentMemberRole = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
-			.Where(chatParticipant => chatParticipant.Chat!.Type == ChatType.Group)
+			.ActiveParticipant(chatId, currentUser.Id)
+			.InGroupChat()
 			.Select(chatParticipant => (ChatParticipantRole?)chatParticipant.Role)
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -55,17 +54,10 @@ internal sealed class GetGroupChatAddMembersCandidatesEndpoint : IGetEndpoint
 		if (currentMemberRole != ChatParticipantRole.Admin)
 			return new ErrorResult("GroupChat.Forbidden", "Only group admins can perform this operation.", 403);
 
-		var baseDbQuery = dbContext.UserProfiles
+		var finalDbQuery = dbContext.UserProfiles
 			.AsNoTracking()
-			.GetGroupChatMembersCandidates(dbContext, currentUser.Id, chatId);
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(userProfile => EF.Functions.ILike(userProfile.Name, pattern, LikePattern.EscapeCharacter));
-		}
-
-		var finalDbQuery = baseDbQuery
+			.GroupChatCandidates(dbContext, currentUser.Id, chatId)
+			.Search(searchPhrase)
 			.OrderBy(userProfile => userProfile.Name)
 			.ThenBy(userProfile => userProfile.UserId)
 			.Select(UserProfileSummaryReadModel.GetMappingExpression(avatarUrls));

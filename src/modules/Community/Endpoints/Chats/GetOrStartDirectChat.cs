@@ -58,9 +58,7 @@ internal sealed class GetOrStartDirectChatEndpoint : IPostEndpoint
 
 		var chatReadModel = await dbContext.Chats
 			.AsNoTracking()
-			.Where(chat => chat.Type == ChatType.Direct
-						   && chat.DirectChatLowerUserId == lowerUserId
-						   && chat.DirectChatHigherUserId == higherUserId)
+			.DirectBetween(lowerUserId, higherUserId)
 			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls))
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -69,7 +67,8 @@ internal sealed class GetOrStartDirectChatEndpoint : IPostEndpoint
 		var isBlocked = await dbContext.UserBlocks.Between(lowerUserId, higherUserId).AnyAsync(cancellationToken);
 
 		var friendshipExists = await dbContext.Friendships
-			.AnyAsync(friendship => friendship.LowerUserId == lowerUserId && friendship.HigherUserId == higherUserId, cancellationToken);
+			.Between(lowerUserId, higherUserId)
+			.AnyAsync(cancellationToken);
 
 		if (isBlocked || !friendshipExists)
 			return new ErrorResult("DirectChat.NotFriends", "Direct chat can only be created between users who are friends.");
@@ -88,9 +87,7 @@ internal sealed class GetOrStartDirectChatEndpoint : IPostEndpoint
 
 			chatReadModel = await dbContext.Chats
 				.AsNoTracking()
-				.Where(x => x.Type == ChatType.Direct
-							&& x.DirectChatLowerUserId == lowerUserId
-							&& x.DirectChatHigherUserId == higherUserId)
+				.DirectBetween(lowerUserId, higherUserId)
 				.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls))
 				.FirstAsync(cancellationToken);
 
@@ -99,7 +96,7 @@ internal sealed class GetOrStartDirectChatEndpoint : IPostEndpoint
 
 		chatReadModel = await dbContext.Chats
 			.AsNoTracking()
-			.Where(x => x.Id == chat.Id)
+			.ById(chat.Id)
 			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls))
 			.FirstAsync(cancellationToken);
 

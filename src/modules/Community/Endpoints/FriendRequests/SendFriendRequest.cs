@@ -53,7 +53,8 @@ internal sealed class SendFriendRequestEndpoint : IPostEndpoint
 
 		var receiverProfile = await dbContext.UserProfiles
 			.AsNoTracking()
-			.FirstOrDefaultAsync(profile => profile.UserId == receiverId, cancellationToken);
+			.ByUserId(receiverId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		var isBlocked = await dbContext.UserBlocks.Between(senderId, receiverId).AnyAsync(cancellationToken);
 
@@ -63,16 +64,17 @@ internal sealed class SendFriendRequestEndpoint : IPostEndpoint
 		var (lowerUserId, higherUserId) = UserId.GetLowerAndHigherUserId(senderId, receiverId);
 
 		var friendshipExists = await dbContext.Friendships
-			.AnyAsync(friendship => friendship.LowerUserId == lowerUserId && friendship.HigherUserId == higherUserId, cancellationToken);
+			.Between(lowerUserId, higherUserId)
+			.AnyAsync(cancellationToken);
 
 		if (friendshipExists)
 			return Results.Ok(OutgoingFriendRequestReadModel.Accepted(receiverProfile, avatarUrls));
 
 		var receiverPendingRequestExists = await dbContext.FriendRequests
-			.AnyAsync(friendRequest => friendRequest.SenderId == receiverId
-									   && friendRequest.ReceiverId == senderId
-									   && friendRequest.Status == FriendRequestStatus.Pending,
-				cancellationToken);
+			.Outgoing(receiverId)
+			.Incoming(senderId)
+			.Pending()
+			.AnyAsync(cancellationToken);
 
 		if (receiverPendingRequestExists)
 		{
@@ -81,7 +83,9 @@ internal sealed class SendFriendRequestEndpoint : IPostEndpoint
 		}
 
 		var senderFriendRequest = await dbContext.FriendRequests
-			.SingleOrDefaultAsync(friendRequest => friendRequest.SenderId == senderId && friendRequest.ReceiverId == receiverId, cancellationToken);
+			.Outgoing(senderId)
+			.Incoming(receiverId)
+			.SingleOrDefaultAsync(cancellationToken);
 
 		if (senderFriendRequest is null)
 		{
@@ -103,7 +107,9 @@ internal sealed class SendFriendRequestEndpoint : IPostEndpoint
 			dbContext.ChangeTracker.Clear();
 			senderFriendRequest = await dbContext.FriendRequests
 				.AsNoTracking()
-				.SingleAsync(friendRequest => friendRequest.SenderId == senderId && friendRequest.ReceiverId == receiverId, cancellationToken);
+				.Outgoing(senderId)
+				.Incoming(receiverId)
+				.SingleAsync(cancellationToken);
 		}
 
 		return Results.Ok(OutgoingFriendRequestReadModel.Sent(senderFriendRequest, receiverProfile, avatarUrls));

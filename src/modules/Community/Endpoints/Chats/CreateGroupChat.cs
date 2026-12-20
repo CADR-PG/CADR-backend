@@ -67,8 +67,8 @@ internal sealed class CreateGroupChatEndpoint : IPostEndpoint
 			return new ErrorResult("GroupChat.TooManyMembers", $"A group can have at most {MaxMembers} members.");
 
 		var finalMemberIds = await dbContext.UserProfiles
-			.GetGroupChatMembersCandidates(dbContext, currentUser.Id, chatId: null)
-			.Where(userProfile => requestedMemberIds.Contains(userProfile.UserId))
+			.GroupChatCandidates(dbContext, currentUser.Id)
+			.ByUserIds(requestedMemberIds)
 			.Select(userProfile => userProfile.UserId)
 			.ToListAsync(cancellationToken);
 
@@ -79,7 +79,7 @@ internal sealed class CreateGroupChatEndpoint : IPostEndpoint
 
 		var chatReadModel = await dbContext.Chats
 			.AsNoTracking()
-			.Where(x => x.Id == chat.Id)
+			.ById(chat.Id)
 			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls))
 			.FirstAsync(cancellationToken);
 

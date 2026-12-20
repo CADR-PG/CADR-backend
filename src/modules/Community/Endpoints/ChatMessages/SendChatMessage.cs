@@ -64,7 +64,7 @@ internal sealed class SendChatMessageEndpoint : IPostEndpoint
 			return new ErrorResult("Message.InvalidClientMessageId", "ClientMessageId is required.");
 
 		var participant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (participant is null)
@@ -73,17 +73,21 @@ internal sealed class SendChatMessageEndpoint : IPostEndpoint
 		var existing = await FindByClientMessageId();
 		if (existing is not null) return Results.Ok(existing);
 
-		if (await dbContext.IsChatReadOnly(chatId, cancellationToken))
+		var isReadOnly = await dbContext.Chats
+			.ById(chatId)
+			.ReadOnly(dbContext)
+			.AnyAsync(cancellationToken);
+
+		if (isReadOnly)
 			return ChatWriteAccess.ReadOnlyError();
 
 		if (payload.RepliedMessageId is { } replyId)
 		{
-			var messageToReplyExists = await dbContext.ChatMessages.AnyAsync(
-				chatMessage => chatMessage.Id == replyId
-							   && chatMessage.ChatId == chatId
-							   && chatMessage.DeletedAt == null
-							   && chatMessage.Type != ChatMessageType.Event,
-				cancellationToken);
+			var messageToReplyExists = await dbContext.ChatMessages
+				.ById(replyId)
+				.InChat(chatId)
+				.NotDeleted()
+				.AnyAsync(message => message.Type != ChatMessageType.Event, cancellationToken);
 
 			if (!messageToReplyExists)
 				return new ErrorResult("Message.InvalidReply", "Replied message does not exist in this chat.");
@@ -107,7 +111,7 @@ internal sealed class SendChatMessageEndpoint : IPostEndpoint
 
 		var readModel = await dbContext.ChatMessages
 			.AsNoTracking()
-			.Where(chatMessage => chatMessage.Id == message.Id)
+			.ById(message.Id)
 			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 			.FirstAsync(cancellationToken);
 
@@ -119,9 +123,7 @@ internal sealed class SendChatMessageEndpoint : IPostEndpoint
 		Task<ChatMessageReadModel?> FindByClientMessageId()
 			=> dbContext.ChatMessages
 				.AsNoTracking()
-				.Where(chatMessage => chatMessage.ChatId == chatId
-									  && chatMessage.SenderId == currentUser.Id
-									  && chatMessage.ClientMessageId == payload.ClientMessageId)
+				.ByClientMessageId(chatId, currentUser.Id, payload.ClientMessageId)
 				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 				.FirstOrDefaultAsync(cancellationToken);
 	}

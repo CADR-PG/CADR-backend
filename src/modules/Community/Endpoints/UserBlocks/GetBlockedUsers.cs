@@ -1,7 +1,6 @@
 using Community.Avatars;
 using Community.Database;
 using Community.Database.Extensions;
-using Community.Entities.Friendships;
 using Community.Models.Friendships;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -41,20 +40,13 @@ internal sealed class GetBlockedUsersEndpoint : IGetEndpoint
 
 		var baseDbQuery = dbContext.UserBlocks
 			.AsNoTracking()
-			.Where(userBlock => userBlock.BlockerId == currentUser.Id);
+			.BlockedBy(currentUser.Id);
 
-		if (blockedId is not null)
-		{
-			baseDbQuery = baseDbQuery.Where(userBlock => userBlock.BlockedId == blockedId);
-		}
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(userBlock => EF.Functions.ILike(userBlock.BlockedProfile!.Name, pattern, LikePattern.EscapeCharacter));
-		}
+		if (blockedId is { } userId)
+			baseDbQuery = baseDbQuery.ByBlockedUserId(userId);
 
 		var finalDbQuery = baseDbQuery
+			.Search(searchPhrase)
 			.OrderByDescending(userBlock => userBlock.BlockedAt)
 			.Select(BlockedUserReadModel.GetMappingExpression(avatarUrls));
 

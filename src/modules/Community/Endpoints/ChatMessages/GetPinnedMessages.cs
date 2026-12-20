@@ -49,7 +49,7 @@ internal sealed class GetPinnedMessagesEndpoint : IGetEndpoint
 			return new ErrorResult("Messages.InvalidCursor", "Use only one of: before, after.");
 
 		var isActiveParticipant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.AnyAsync(cancellationToken);
 
 		if (!isActiveParticipant)
@@ -61,7 +61,8 @@ internal sealed class GetPinnedMessagesEndpoint : IGetEndpoint
 		if (cursorMessageId is { } cursorId)
 		{
 			cursorPinnedAt = await dbContext.ChatMessagePins
-				.Where(pin => pin.ChatId == chatId && pin.MessageId == cursorId)
+				.InChat(chatId)
+				.ByMessageId(cursorId)
 				.Select(pin => (DateTimeOffset?)pin.PinnedAt)
 				.FirstOrDefaultAsync(cancellationToken);
 
@@ -71,13 +72,9 @@ internal sealed class GetPinnedMessagesEndpoint : IGetEndpoint
 
 		var baseDbQuery = dbContext.ChatMessagePins
 			.AsNoTracking()
-			.Where(pin => pin.ChatId == chatId && pin.Message!.DeletedAt == null);
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(pin => EF.Functions.ILike(pin.Message!.Content!, pattern, LikePattern.EscapeCharacter));
-		}
+			.InChat(chatId)
+			.WithNotDeletedMessage()
+			.Search(searchPhrase);
 
 		var isAscending = afterMessageId is not null;
 
@@ -85,14 +82,14 @@ internal sealed class GetPinnedMessagesEndpoint : IGetEndpoint
 		{
 			var (pinnedAt, messageId) = (cursorPinnedAt!.Value, cursorMessageId!.Value);
 			baseDbQuery = baseDbQuery
-				.Where(pin => pin.PinnedAt > pinnedAt || (pin.PinnedAt == pinnedAt && pin.MessageId > messageId))
+				.After(pinnedAt, messageId)
 				.OrderBy(pin => pin.PinnedAt)
 				.ThenBy(pin => pin.MessageId);
 		}
 		else
 		{
 			if (cursorPinnedAt is { } pinnedAt && cursorMessageId is { } messageId)
-				baseDbQuery = baseDbQuery.Where(pin => pin.PinnedAt < pinnedAt || (pin.PinnedAt == pinnedAt && pin.MessageId < messageId));
+				baseDbQuery = baseDbQuery.Before(pinnedAt, messageId);
 
 			baseDbQuery = baseDbQuery
 				.OrderByDescending(pin => pin.PinnedAt)

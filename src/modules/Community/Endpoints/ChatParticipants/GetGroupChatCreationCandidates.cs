@@ -37,17 +37,10 @@ internal sealed class GetGroupChatCreationCandidatesEndpoint : IGetEndpoint
 	{
 		var (currentUser, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
-		var baseDbQuery = dbContext.UserProfiles
+		var finalDbQuery = dbContext.UserProfiles
 			.AsNoTracking()
-			.GetGroupChatMembersCandidates(dbContext, currentUser.Id, chatId: null);
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(userProfile => EF.Functions.ILike(userProfile.Name, pattern, LikePattern.EscapeCharacter));
-		}
-
-		var finalDbQuery = baseDbQuery
+			.GroupChatCandidates(dbContext, currentUser.Id)
+			.Search(searchPhrase)
 			.OrderBy(userProfile => userProfile.Name)
 			.ThenBy(userProfile => userProfile.UserId)
 			.Select(UserProfileSummaryReadModel.GetMappingExpression(avatarUrls));

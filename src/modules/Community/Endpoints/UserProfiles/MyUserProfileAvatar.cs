@@ -77,7 +77,8 @@ internal sealed class ChangeMyUserProfileAvatarEndpoint : IPutEndpoint
 		await dbContext.LockUserProfileForUpdate(currentUser.Id, cancellationToken);
 
 		var profile = await dbContext.UserProfiles
-			.FirstOrDefaultAsync(userProfile => userProfile.UserId == currentUser.Id, cancellationToken);
+			.ByUserId(currentUser.Id)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (profile is null)
 			return UserProfileErrors.NotFound();
@@ -124,7 +125,8 @@ internal sealed class RemoveMyUserProfileAvatarEndpoint : IDeleteEndpoint
 		await dbContext.LockUserProfileForUpdate(currentUserId, cancellationToken);
 
 		var profile = await dbContext.UserProfiles
-			.FirstOrDefaultAsync(userProfile => userProfile.UserId == currentUserId, cancellationToken);
+			.ByUserId(currentUserId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (profile is null)
 			return UserProfileErrors.NotFound();

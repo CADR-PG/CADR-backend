@@ -44,21 +44,28 @@ internal sealed class PinChatMessageEndpoint : IPutEndpoint
 		var (currentUser, chatId, messageId, dbContext, timeProvider, idProvider, realtimeNotifier) = request;
 
 		var participant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.Select(chatParticipant => new { chatParticipant.Role, chatParticipant.Chat!.Type })
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (participant is null)
 			return new ErrorResult("Chat.NotFound", "Chat not found.", 404);
 
-		if (await dbContext.IsChatReadOnly(chatId, cancellationToken))
+		var isReadOnly = await dbContext.Chats
+			.ById(chatId)
+			.ReadOnly(dbContext)
+			.AnyAsync(cancellationToken);
+
+		if (isReadOnly)
 			return ChatWriteAccess.ReadOnlyError();
 
 		if (participant.Type != ChatType.Direct && participant.Role != ChatParticipantRole.Admin)
 			return new ErrorResult("PinChatMessage.Forbidden", "You cannot pin messages.", 403);
 
 		var message = await dbContext.ChatMessages
-			.Where(chatMessage => chatMessage.ChatId == chatId && chatMessage.Id == messageId && chatMessage.DeletedAt == null)
+			.InChat(chatId)
+			.ById(messageId)
+			.NotDeleted()
 			.Select(chatMessage => new { chatMessage.Type })
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -69,12 +76,16 @@ internal sealed class PinChatMessageEndpoint : IPutEndpoint
 			return new ErrorResult("PinChatMessage.InvalidMessage", "Event message cannot be pinned.");
 
 		var alreadyPinned = await dbContext.ChatMessagePins
-			.AnyAsync(p => p.ChatId == chatId && p.MessageId == messageId, cancellationToken);
+			.InChat(chatId)
+			.ByMessageId(messageId)
+			.AnyAsync(cancellationToken);
 
 		if (alreadyPinned)
 			return Results.NoContent();
 
-		var count = await dbContext.ChatMessagePins.CountAsync(chatMessagePin => chatMessagePin.ChatId == chatId, cancellationToken);
+		var count = await dbContext.ChatMessagePins
+			.InChat(chatId)
+			.CountAsync(cancellationToken);
 		if (count >= MaxPins)
 			return new ErrorResult("PinChatMessage.LimitReached", $"A chat can have at most {MaxPins} pins.", 403);
 

@@ -40,18 +40,25 @@ internal sealed class DeleteChatMessageEndpoint : IDeleteEndpoint
 		var (currentUser, chatId, messageId, dbContext, timeProvider, realtimeNotifier) = request;
 
 		var participant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.AsNoTracking()
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (participant is null)
 			return new ErrorResult("ChatMessage.NotFound", "Chat message not found.", 404);
 
-		if (await dbContext.IsChatReadOnly(chatId, cancellationToken))
+		var isReadOnly = await dbContext.Chats
+			.ById(chatId)
+			.ReadOnly(dbContext)
+			.AnyAsync(cancellationToken);
+
+		if (isReadOnly)
 			return ChatWriteAccess.ReadOnlyError();
 
 		var message = await dbContext.ChatMessages
-			.FirstOrDefaultAsync(m => m.ChatId == chatId && m.Id == messageId, cancellationToken);
+			.InChat(chatId)
+			.ById(messageId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (message is null)
 			return new ErrorResult("ChatMessage.NotFound", "Chat message not found.", 404);
@@ -73,7 +80,8 @@ internal sealed class DeleteChatMessageEndpoint : IDeleteEndpoint
 		message.MarkAsDeleted(currentUser.Id, timeProvider);
 
 		await dbContext.ChatMessagePins
-			.Where(p => p.ChatId == chatId && p.MessageId == messageId)
+			.InChat(chatId)
+			.ByMessageId(messageId)
 			.ExecuteDeleteAsync(cancellationToken);
 
 		await dbContext.SaveChangesAsync(cancellationToken);

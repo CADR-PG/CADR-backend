@@ -46,14 +46,16 @@ internal sealed class MarkChatAsReadEndpoint : IPostEndpoint
 		var messageId = payload.MessageId!.Value;
 
 		var participant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (participant is null)
 			return new ErrorResult("Chat.NotFound", "Chat not found.", 404);
 
 		var messageExists = await dbContext.ChatMessages
-			.AnyAsync(message => message.ChatId == chatId && message.Id == messageId, cancellationToken);
+			.InChat(chatId)
+			.ById(messageId)
+			.AnyAsync(cancellationToken);
 
 		if (!messageExists)
 			return new ErrorResult("ChatMessage.NotFound", "Chat message not found.", 404);

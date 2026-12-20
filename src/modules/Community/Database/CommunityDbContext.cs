@@ -4,6 +4,7 @@ using Community.Entities.UserBlocks;
 using Community.Entities.UserProfiles;
 using Community.Entities.UserSettings;
 using Microsoft.EntityFrameworkCore;
+using Shared.Database;
 using Shared.ValueObjects;
 using Shared.ValueObjects.SnowflakeIds;
 
@@ -25,6 +26,9 @@ public sealed class CommunityDbContext(DbContextOptions<CommunityDbContext> dbCo
 	internal DbSet<FriendRequest> FriendRequests => Set<FriendRequest>();
 	internal DbSet<UserBlock> UserBlocks => Set<UserBlock>();
 	internal DbSet<UserSettings> UserSettings => Set<UserSettings>();
+
+	protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+		=> optionsBuilder.UseLiteralSearch();
 
 	protected override void OnModelCreating(ModelBuilder builder)
 	{

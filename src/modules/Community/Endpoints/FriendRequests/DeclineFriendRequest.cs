@@ -3,6 +3,7 @@ using Community.Database.Extensions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
@@ -32,7 +33,10 @@ internal sealed class DeclineFriendRequestEndpoint : IPostEndpoint
 		var receiverId = currentUser.Id;
 
 		var friendRequest = await dbContext.FriendRequests
-			.GetIncomingPendingFriendRequest(friendRequestId, receiverId, cancellationToken);
+			.ById(friendRequestId)
+			.Incoming(receiverId)
+			.Pending()
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (friendRequest is null)
 			return Results.NoContent();

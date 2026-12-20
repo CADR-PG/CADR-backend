@@ -1,7 +1,6 @@
 using Community.Avatars;
 using Community.Database;
 using Community.Database.Extensions;
-using Community.Entities.Friendships;
 using Community.Models.Friendships;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -41,20 +40,14 @@ internal sealed class GetOutgoingFriendRequestsEndpoint : IGetEndpoint
 
 		var baseDbQuery = dbContext.FriendRequests
 			.AsNoTracking()
-			.Where(x => x.SenderId == currentUser.Id && x.Status == FriendRequestStatus.Pending);
+			.Outgoing(currentUser.Id)
+			.Pending();
 
-		if (receiverId is not null)
-		{
-			baseDbQuery = baseDbQuery.Where(x => x.ReceiverId == receiverId);
-		}
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(friendRequest => EF.Functions.ILike(friendRequest.ReceiverProfile!.Name, pattern, LikePattern.EscapeCharacter));
-		}
+		if (receiverId is { } userId)
+			baseDbQuery = baseDbQuery.Incoming(userId);
 
 		var finalDbQuery = baseDbQuery
+			.SearchReceiver(searchPhrase)
 			.OrderByDescending(friendRequest => friendRequest.SentAt)
 			.Select(OutgoingFriendRequestReadModel.GetMappingExpression(avatarUrls));
 

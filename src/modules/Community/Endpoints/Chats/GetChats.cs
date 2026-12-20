@@ -36,24 +36,11 @@ internal sealed class GetPaginatedChatsEndpoint : IGetEndpoint
 	{
 		var (currentUser, searchPhrase, dbContext, avatarUrls, pageNumber, pageSize) = request;
 
-		var baseDbQuery = dbContext.Chats
+		var finalDbQuery = dbContext.Chats
 			.AsNoTracking()
-			.AccessibleBy(currentUser.Id);
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(chat =>
-				(chat.Name != null && EF.Functions.ILike(chat.Name, pattern, LikePattern.EscapeCharacter))
-				|| chat.Participants.Any(participant => participant.UserId != currentUser.Id
-														&& participant.DeactivatedAt == null
-														&& ((participant.Name != null && EF.Functions.ILike(participant.Name, pattern, LikePattern.EscapeCharacter))
-															|| EF.Functions.ILike(participant.UserProfile!.Name, pattern, LikePattern.EscapeCharacter))));
-		}
-
-		var finalDbQuery = baseDbQuery
-			.OrderByDescending(chat => chat.Messages.Max(message => (DateTimeOffset?)message.SentAt) ?? chat.CreatedAt)
-			.ThenByDescending(chat => chat.Id)
+			.AccessibleBy(currentUser.Id)
+			.FilterBy(searchPhrase, currentUser.Id)
+			.OrderByLastActivity()
 			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls));
 
 		var readModels = await OffsetPaginated.Create(finalDbQuery, pageNumber, pageSize, cancellationToken);

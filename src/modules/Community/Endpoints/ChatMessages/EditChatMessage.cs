@@ -55,20 +55,25 @@ internal sealed class EditChatMessageEndpoint : IPostEndpoint
 			return new ErrorResult("Message.EmptyContent", "Message content cannot be empty.");
 
 		var isActiveParticipant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.AnyAsync(cancellationToken);
 
 		if (!isActiveParticipant)
 			return new ErrorResult("ChatMessage.NotFound", "Chat message not found.", 404);
 
-		if (await dbContext.IsChatReadOnly(chatId, cancellationToken))
+		var isReadOnly = await dbContext.Chats
+			.ById(chatId)
+			.ReadOnly(dbContext)
+			.AnyAsync(cancellationToken);
+
+		if (isReadOnly)
 			return ChatWriteAccess.ReadOnlyError();
 
 		var message = await dbContext.ChatMessages
-			.Where(chatMessage => chatMessage.ChatId == chatId
-								  && chatMessage.SenderId == currentUser.Id
-								  && chatMessage.Id == messageId
-								  && chatMessage.DeletedAt == null)
+			.InChat(chatId)
+			.SentBy(currentUser.Id)
+			.ById(messageId)
+			.NotDeleted()
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (message is null)
@@ -82,7 +87,7 @@ internal sealed class EditChatMessageEndpoint : IPostEndpoint
 
 		var readModel = await dbContext.ChatMessages
 			.AsNoTracking()
-			.Where(chatMessage => chatMessage.Id == message.Id)
+			.ById(message.Id)
 			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 			.FirstAsync(cancellationToken);
 

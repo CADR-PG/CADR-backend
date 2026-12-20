@@ -1,49 +1,8 @@
-using Community.Database.Extensions;
 using Community.Entities.UserProfiles;
 using Community.ValueObjects;
 using System.Globalization;
 
 namespace Community.Tests.Unit;
-
-public sealed class LikePatternTests
-{
-	[Theory]
-	[InlineData("abc", "abc")]
-	[InlineData("100%", "100\\%")]
-	[InlineData("a_b", "a\\_b")]
-	[InlineData("c:\\dir", "c:\\\\dir")]
-	[InlineData("\\%", "\\\\\\%")]
-	public void EscapeEscapesWildcardsAndEscapeCharacter(string input, string expected)
-		=> Assert.Equal(expected, LikePattern.Escape(input));
-
-	[Fact]
-	public void ContainsTrimsAndWrapsPhrase()
-		=> Assert.Equal("%a\\_b%", LikePattern.Contains("  a_b  "));
-
-	[Fact]
-	public void ContainsTruncatesPhraseToMaxLength()
-	{
-		var phrase = new string('x', LikePattern.MaxPhraseLength + 1);
-
-		Assert.Equal($"%{new string('x', LikePattern.MaxPhraseLength)}%", LikePattern.Contains(phrase));
-	}
-
-	[Fact]
-	public void ContainsKeepsPhraseOfExactlyMaxLength()
-	{
-		var phrase = new string('x', LikePattern.MaxPhraseLength);
-
-		Assert.Equal($"%{phrase}%", LikePattern.Contains(phrase));
-	}
-
-	[Fact]
-	public void ContainsTrimsBeforeTruncating()
-	{
-		var phrase = "   " + new string('x', LikePattern.MaxPhraseLength) + "   ";
-
-		Assert.Equal($"%{new string('x', LikePattern.MaxPhraseLength)}%", LikePattern.Contains(phrase));
-	}
-}
 
 public sealed class ChatMessageIdTests
 {

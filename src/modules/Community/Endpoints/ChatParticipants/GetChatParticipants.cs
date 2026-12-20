@@ -37,7 +37,7 @@ internal sealed class GetChatParticipantsEndpoint : IGetEndpoint
 		var (currentUser, chatId, dbContext, avatarUrls) = request;
 
 		var isParticipant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.AnyAsync(cancellationToken);
 
 		if (!isParticipant)

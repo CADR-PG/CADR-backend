@@ -42,21 +42,27 @@ internal sealed class UnpinChatMessageEndpoint : IPostEndpoint
 
 		var participant = await dbContext.ChatParticipants
 			.AsNoTracking()
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.Select(m => new { m.Role, m.Chat!.Type })
 			.FirstOrDefaultAsync(cancellationToken);
 
 		if (participant is null)
 			return new ErrorResult("Chat.NotFound", "Chat not found.", 404);
 
-		if (await dbContext.IsChatReadOnly(chatId, cancellationToken))
+		var isReadOnly = await dbContext.Chats
+			.ById(chatId)
+			.ReadOnly(dbContext)
+			.AnyAsync(cancellationToken);
+
+		if (isReadOnly)
 			return ChatWriteAccess.ReadOnlyError();
 
 		if (participant.Type != ChatType.Direct && participant.Role != ChatParticipantRole.Admin)
 			return new ErrorResult("UnpinChatMessage.Forbidden", "You cannot unpin messages.", 403);
 
 		var unpinned = await dbContext.ChatMessagePins
-			.Where(p => p.ChatId == chatId && p.MessageId == messageId)
+			.InChat(chatId)
+			.ByMessageId(messageId)
 			.ExecuteDeleteAsync(cancellationToken);
 
 		if (unpinned > 0)

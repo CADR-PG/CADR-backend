@@ -1,58 +1,35 @@
 using Community.Entities.Chats;
-using Community.Entities.UserProfiles;
-using Community.Entities.UserSettings;
 using Community.ValueObjects;
 using Shared.ValueObjects;
-using System.Linq.Expressions;
 
 namespace Community.Database.Extensions;
 
 internal static class ChatParticipantsQueries
 {
-	public static Expression<Func<ChatParticipant, bool>> IsActive(ChatId chatId, UserId userId)
-	{
-		return chatParticipant => chatParticipant.ChatId == chatId
-								  && chatParticipant.UserId == userId
-								  && chatParticipant.DeactivatedAt == null
-								  && chatParticipant.Chat!.DeletedAt == null;
-	}
+	public static IQueryable<ChatParticipant> InChat(this IQueryable<ChatParticipant> query, ChatId chatId)
+		=> query.Where(participant => participant.ChatId == chatId);
+
+	public static IQueryable<ChatParticipant> ByUserId(this IQueryable<ChatParticipant> query, UserId userId)
+		=> query.Where(participant => participant.UserId == userId);
+
+	public static IQueryable<ChatParticipant> ByUserIds(this IQueryable<ChatParticipant> query,
+		IReadOnlyCollection<UserId> userIds)
+		=> query.Where(participant => userIds.Contains(participant.UserId));
 
 	public static IQueryable<ChatParticipant> Active(this IQueryable<ChatParticipant> query, ChatId chatId)
-	{
-		return query.Where(x => x.ChatId == chatId && x.DeactivatedAt == null);
-	}
+		=> query.InChat(chatId).Where(participant => participant.DeactivatedAt == null);
 
-	public static IQueryable<Chat> AccessibleBy(this IQueryable<Chat> query, UserId userId)
-	{
-		return query.Where(chat => chat.DeletedAt == null
-								   && chat.Participants.Any(participant => participant.UserId == userId && participant.DeactivatedAt == null));
-	}
+	public static IQueryable<ChatParticipant> ActiveParticipant(this IQueryable<ChatParticipant> query,
+		ChatId chatId, UserId userId)
+		=> query.Active(chatId).ByUserId(userId)
+			.Where(participant => participant.Chat!.DeletedAt == null);
 
-	public static IQueryable<UserProfile> GetGroupChatMembersCandidates(this IQueryable<UserProfile> query,
-		CommunityDbContext dbContext, UserId currentUserId, ChatId? chatId = null)
-	{
-		return query
-			.Where(userProfile => userProfile.UserId != currentUserId)
-			.Where(userProfile => !dbContext.UserBlocks.Any(userBlock =>
-				(userBlock.BlockerId == currentUserId && userBlock.BlockedId == userProfile.UserId) ||
-				(userBlock.BlockerId == userProfile.UserId && userBlock.BlockedId == currentUserId)))
-			.Where(userProfile => chatId == null || !dbContext.ChatParticipants.Any(chatParticipant =>
-				chatParticipant.ChatId == chatId
-				&& chatParticipant.UserId == userProfile.UserId
-				&& chatParticipant.DeactivatedAt == null))
-			.Where(userProfile =>
-				!dbContext.UserSettings.Any(userSettings => userSettings.UserId == userProfile.UserId)
-				|| dbContext.UserSettings.Any(userSettings =>
-					userSettings.UserId == userProfile.UserId &&
-					(
-						userSettings.GroupInvitePolicy == GroupInvitePolicy.Everyone
-						||
-						(
-							userSettings.GroupInvitePolicy == GroupInvitePolicy.FriendsOnly
-							&& dbContext.Friendships.Any(friendship =>
-								(friendship.LowerUserId == currentUserId && friendship.HigherUserId == userSettings.UserId) ||
-								(friendship.LowerUserId == userSettings.UserId && friendship.HigherUserId == currentUserId))
-						)
-					)));
-	}
+	public static IQueryable<ChatParticipant> InGroupChat(this IQueryable<ChatParticipant> query)
+		=> query.Where(participant => participant.Chat!.Type == ChatType.Group);
+
+	public static IQueryable<ChatParticipant> ExcludingUser(this IQueryable<ChatParticipant> query, UserId userId)
+		=> query.Where(participant => participant.UserId != userId);
+
+	public static IQueryable<ChatParticipant> Admins(this IQueryable<ChatParticipant> query)
+		=> query.Where(participant => participant.Role == ChatParticipantRole.Admin);
 }

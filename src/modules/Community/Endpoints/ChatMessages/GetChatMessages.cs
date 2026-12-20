@@ -59,7 +59,7 @@ internal sealed class GetChatMessagesEndpoint : IGetEndpoint
 			return new ErrorResult("Messages.InvalidCursor", "Use only one of: around, before, after.");
 
 		var isActiveParticipant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.AnyAsync(cancellationToken);
 
 		if (!isActiveParticipant)
@@ -67,13 +67,8 @@ internal sealed class GetChatMessagesEndpoint : IGetEndpoint
 
 		var baseDbQuery = dbContext.ChatMessages
 			.AsNoTracking()
-			.Where(m => m.ChatId == chatId);
-
-		if (!string.IsNullOrWhiteSpace(searchPhrase))
-		{
-			var pattern = LikePattern.Contains(searchPhrase);
-			baseDbQuery = baseDbQuery.Where(m => m.DeletedAt == null && EF.Functions.ILike(m.Content!, pattern, LikePattern.EscapeCharacter));
-		}
+			.InChat(chatId)
+			.Search(searchPhrase);
 
 		List<ChatMessageReadModel> messages;
 
@@ -83,14 +78,14 @@ internal sealed class GetChatMessagesEndpoint : IGetEndpoint
 			var olderCount = limit - newerCount;
 
 			var older = await baseDbQuery
-				.Where(m => m.Id <= aroundId)
+				.AtOrBefore(aroundId)
 				.OrderByDescending(m => m.Id)
 				.Take(olderCount)
 				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
 				.ToListAsync(cancellationToken);
 
 			var newer = await baseDbQuery
-				.Where(m => m.Id > aroundId)
+				.After(aroundId)
 				.OrderBy(m => m.Id)
 				.Take(newerCount)
 				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
@@ -102,7 +97,7 @@ internal sealed class GetChatMessagesEndpoint : IGetEndpoint
 		else if (after is { } afterId)
 		{
 			messages = await baseDbQuery
-				.Where(m => m.Id > afterId)
+				.After(afterId)
 				.OrderBy(m => m.Id)
 				.Take(limit)
 				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
@@ -113,7 +108,7 @@ internal sealed class GetChatMessagesEndpoint : IGetEndpoint
 		else
 		{
 			if (before is { } beforeId)
-				baseDbQuery = baseDbQuery.Where(m => m.Id < beforeId);
+				baseDbQuery = baseDbQuery.Before(beforeId);
 
 			messages = await baseDbQuery
 				.OrderByDescending(m => m.Id)
@@ -130,7 +125,8 @@ internal sealed class GetChatMessagesEndpoint : IGetEndpoint
 		var senders = senderIds.Count > 0
 			? await dbContext.ChatParticipants
 				.AsNoTracking()
-				.Where(participant => participant.ChatId == chatId && senderIds.Contains(participant.UserId))
+				.InChat(chatId)
+				.ByUserIds(senderIds)
 				.Select(participant => new UserProfileSummaryReadModel
 				{
 					UserId = participant.UserId,

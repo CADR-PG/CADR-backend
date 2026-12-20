@@ -56,12 +56,12 @@ internal sealed class GetUserSettingsEndpoint : IGetEndpoint
 		var dbContext = request.DbContext;
 
 		// Settings belong to the user profile (FK with cascade delete) - no profile, no settings.
-		if (!await dbContext.UserProfiles.AnyAsync(profile => profile.UserId == request.CurrentUser.Id, cancellationToken))
+		if (!await dbContext.UserProfiles.ByUserId(request.CurrentUser.Id).AnyAsync(cancellationToken))
 			return UserProfileErrors.NotFound();
 
 		var readModel = await dbContext.UserSettings
 			.AsNoTracking()
-			.Where(settings => settings.UserId == request.CurrentUser.Id)
+			.ByUserId(request.CurrentUser.Id)
 			.Select(UserSettingsReadModel.MappingExpression)
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -87,11 +87,12 @@ internal sealed class UpdateUserSettingsEndpoint : IPutEndpoint
 		var (currentUser, payload, dbContext) = request;
 
 		// Settings belong to the user profile (FK with cascade delete) - no profile, no settings.
-		if (!await dbContext.UserProfiles.AnyAsync(profile => profile.UserId == currentUser.Id, cancellationToken))
+		if (!await dbContext.UserProfiles.ByUserId(currentUser.Id).AnyAsync(cancellationToken))
 			return UserProfileErrors.NotFound();
 
 		var settings = await dbContext.UserSettings
-			.FirstOrDefaultAsync(x => x.UserId == currentUser.Id, cancellationToken);
+			.ByUserId(currentUser.Id)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (settings is null)
 		{
@@ -114,7 +115,7 @@ internal sealed class UpdateUserSettingsEndpoint : IPutEndpoint
 		{
 			dbContext.ChangeTracker.Clear();
 			await dbContext.UserSettings
-				.Where(x => x.UserId == currentUser.Id)
+				.ByUserId(currentUser.Id)
 				.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.GroupInvitePolicy, payload.GroupInvitePolicy!.Value), cancellationToken);
 		}
 

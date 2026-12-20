@@ -36,8 +36,8 @@ internal sealed class DeleteGroupChatEndpoint : IPostEndpoint
 		var (currentUser, chatId, dbContext, timeProvider) = request;
 
 		var chatParticipant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
-			.Where(chatParticipant => chatParticipant.Chat!.Type == ChatType.Group)
+			.ActiveParticipant(chatId, currentUser.Id)
+			.InGroupChat()
 			.Include(chatParticipant => chatParticipant.Chat)
 			.FirstOrDefaultAsync(cancellationToken);
 

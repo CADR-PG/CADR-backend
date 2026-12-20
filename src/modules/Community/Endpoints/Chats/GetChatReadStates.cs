@@ -35,7 +35,7 @@ internal sealed class GetChatReadStatesEndpoint : IGetEndpoint
 		var (currentUser, chatId, dbContext) = request;
 
 		var isParticipant = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
+			.ActiveParticipant(chatId, currentUser.Id)
 			.AnyAsync(cancellationToken);
 
 		if (!isParticipant)

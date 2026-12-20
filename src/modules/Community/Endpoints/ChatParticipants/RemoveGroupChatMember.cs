@@ -45,8 +45,8 @@ internal sealed class RemoveGroupChatMemberEndpoint : IPostEndpoint
 		await dbContext.LockChatForUpdate(chatId, cancellationToken);
 
 		var currentMemberRole = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
-			.Where(participant => participant.Chat!.Type == ChatType.Group)
+			.ActiveParticipant(chatId, currentUser.Id)
+			.InGroupChat()
 			.Select(participant => (ChatParticipantRole?)participant.Role)
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -58,7 +58,8 @@ internal sealed class RemoveGroupChatMemberEndpoint : IPostEndpoint
 
 		var targetMember = await dbContext.ChatParticipants
 			.Active(chatId)
-			.FirstOrDefaultAsync(participant => participant.UserId == memberId, cancellationToken);
+			.ByUserId(memberId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (targetMember is null)
 			return Results.NoContent();

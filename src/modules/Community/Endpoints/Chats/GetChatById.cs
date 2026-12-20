@@ -37,7 +37,7 @@ internal sealed class GetChatByIdEndpoint : IGetEndpoint
 
 		var dbQuery = dbContext.Chats
 			.AsNoTracking()
-			.Where(chat => chat.Id == chatId)
+			.ById(chatId)
 			.AccessibleBy(currentUser.Id)
 			.Select(ChatReadModel.GetMappingExpression(currentUser.Id, dbContext, avatarUrls));
 

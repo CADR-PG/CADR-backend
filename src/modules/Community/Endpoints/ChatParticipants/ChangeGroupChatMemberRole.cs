@@ -74,8 +74,8 @@ internal static class GroupChatMemberRoleChanger
 		await dbContext.LockChatForUpdate(chatId, cancellationToken);
 
 		var currentMemberRole = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
-			.Where(participant => participant.Chat!.Type == ChatType.Group)
+			.ActiveParticipant(chatId, currentUser.Id)
+			.InGroupChat()
 			.Select(participant => (ChatParticipantRole?)participant.Role)
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -87,7 +87,8 @@ internal static class GroupChatMemberRoleChanger
 
 		var targetMember = await dbContext.ChatParticipants
 			.Active(chatId)
-			.FirstOrDefaultAsync(participant => participant.UserId == memberId, cancellationToken);
+			.ByUserId(memberId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (targetMember is null)
 			return new ErrorResult("GroupChat.MemberNotFound", "User is not a member of this group chat.", 404);
@@ -99,7 +100,9 @@ internal static class GroupChatMemberRoleChanger
 		{
 			var otherAdminExists = await dbContext.ChatParticipants
 				.Active(chatId)
-				.AnyAsync(participant => participant.UserId != memberId && participant.Role == ChatParticipantRole.Admin, cancellationToken);
+				.ExcludingUser(memberId)
+				.Admins()
+				.AnyAsync(cancellationToken);
 
 			if (!otherAdminExists)
 				return new ErrorResult("GroupChat.LastAdmin", "Group chat must have at least one admin.");

@@ -1,4 +1,5 @@
 using Community.Database;
+using Community.Database.Extensions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -39,7 +40,8 @@ internal sealed class UnblockUserEndpoint : IPostEndpoint
 		var blockedUserId = payload.UserId!.Value;
 
 		await dbContext.UserBlocks
-			.Where(userBlock => userBlock.BlockerId == currentUser.Id && userBlock.BlockedId == blockedUserId)
+			.BlockedBy(currentUser.Id)
+			.ByBlockedUserId(blockedUserId)
 			.ExecuteDeleteAsync(cancellationToken);
 
 		return Results.NoContent();

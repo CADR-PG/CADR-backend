@@ -63,8 +63,8 @@ internal sealed class AddGroupChatMembersEndpoint : IPostEndpoint
 		await dbContext.LockChatForUpdate(chatId, cancellationToken);
 
 		var currentMemberRole = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
-			.Where(participant => participant.Chat!.Type == ChatType.Group)
+			.ActiveParticipant(chatId, currentUser.Id)
+			.InGroupChat()
 			.Select(participant => (ChatParticipantRole?)participant.Role)
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -75,8 +75,8 @@ internal sealed class AddGroupChatMembersEndpoint : IPostEndpoint
 			return new ErrorResult("GroupChat.Forbidden", "Only group admins can perform this operation.", 403);
 
 		var finalMemberIds = await dbContext.UserProfiles
-			.GetGroupChatMembersCandidates(dbContext, currentUser.Id, chatId: chatId)
-			.Where(userProfile => requestedMemberIds.Contains(userProfile.UserId))
+			.GroupChatCandidates(dbContext, currentUser.Id, chatId)
+			.ByUserIds(requestedMemberIds)
 			.Select(userProfile => userProfile.UserId)
 			.ToListAsync(cancellationToken);
 
@@ -90,9 +90,9 @@ internal sealed class AddGroupChatMembersEndpoint : IPostEndpoint
 		var joinedAt = timeProvider.GetUtcNow();
 
 		var deactivatedMembers = await dbContext.ChatParticipants
-			.Where(participant => participant.ChatId == chatId
-								  && participant.DeactivatedAt != null
-								  && finalMemberIds.Contains(participant.UserId))
+			.InChat(chatId)
+			.ByUserIds(finalMemberIds)
+			.Where(participant => participant.DeactivatedAt != null)
 			.ToListAsync(cancellationToken);
 
 		foreach (var deactivatedMember in deactivatedMembers)

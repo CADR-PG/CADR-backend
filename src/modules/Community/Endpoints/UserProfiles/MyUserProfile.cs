@@ -118,7 +118,8 @@ internal sealed class GetMyUserProfileEndpoint : IGetEndpoint
 
 		var profile = await dbContext.UserProfiles
 			.AsNoTracking()
-			.FirstOrDefaultAsync(userProfile => userProfile.UserId == currentUserId, cancellationToken);
+			.ByUserId(currentUserId)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (profile is null)
 			return UserProfileErrors.NotFound();
@@ -159,7 +160,8 @@ internal sealed class UpdateMyUserProfileEndpoint : IPutEndpoint
 		await dbContext.LockUserProfileForUpdate(currentUser.Id, cancellationToken);
 
 		var profile = await dbContext.UserProfiles
-			.FirstOrDefaultAsync(userProfile => userProfile.UserId == currentUser.Id, cancellationToken);
+			.ByUserId(currentUser.Id)
+			.FirstOrDefaultAsync(cancellationToken);
 
 		if (profile is null)
 			return UserProfileErrors.NotFound();

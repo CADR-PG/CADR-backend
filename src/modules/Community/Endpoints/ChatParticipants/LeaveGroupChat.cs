@@ -38,8 +38,8 @@ internal sealed class LeaveGroupChatEndpoint : IPostEndpoint
 		await dbContext.LockChatForUpdate(chatId, cancellationToken);
 
 		var currentMember = await dbContext.ChatParticipants
-			.Where(ChatParticipantsQueries.IsActive(chatId, currentUser.Id))
-			.Where(participant => participant.Chat!.Type == ChatType.Group)
+			.ActiveParticipant(chatId, currentUser.Id)
+			.InGroupChat()
 			.Include(participant => participant.Chat)
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -50,10 +50,11 @@ internal sealed class LeaveGroupChatEndpoint : IPostEndpoint
 		{
 			var otherActiveMembers = dbContext.ChatParticipants
 				.Active(chatId)
-				.Where(participant => participant.UserId != currentUser.Id);
+				.ExcludingUser(currentUser.Id);
 
 			var hasOtherAdmin = await otherActiveMembers
-				.AnyAsync(participant => participant.Role == ChatParticipantRole.Admin, cancellationToken);
+				.Admins()
+				.AnyAsync(cancellationToken);
 
 			if (!hasOtherAdmin)
 			{
