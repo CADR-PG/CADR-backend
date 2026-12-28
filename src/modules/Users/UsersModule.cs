@@ -43,9 +43,8 @@ public class UsersModule : IModule
 		var configuration = builder.Configuration;
 		var isProduction = builder.Environment.IsProduction();
 
-		services.AddSettingsWithOptions<JwtSettings>(configuration);
+		var jwtSettings = services.AddSettingsWithOptions<JwtSettings>(configuration);
 		services.AddMailingService(configuration);
-		services.AddSnowflakeIdProvider(configuration);
 		services.AddSingleton<ITokenProvider, JwtTokenProvider>();
 		services.AddScoped<UserMailingService>();
 		services.AddScoped<UserRegistrationService>();
@@ -71,7 +70,6 @@ public class UsersModule : IModule
 				}
 			});
 
-		var jwtSettings = configuration.GetSettings<JwtSettings>();
 		services.AddAuthentication().AddJwtBearer(options =>
 		{
 			options.MapInboundClaims = false;

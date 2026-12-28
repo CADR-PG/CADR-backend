@@ -1,7 +1,5 @@
 using API.Documentation;
 using API.Exceptions;
-using Azure.Identity;
-using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Community;
 using Microsoft.AspNetCore.HttpOverrides;
 using Payments.Stripe;
@@ -10,22 +8,19 @@ using Shared;
 using Shared.Extensions;
 using Shared.Messaging;
 using Shared.Modules;
+using Shared.Services;
 using Shop;
 using Users;
 
 var builder = WebApplication.CreateBuilder(args);
 
 if (builder.Environment.IsProduction())
-{
-	builder.Configuration.AddAzureKeyVault(
-		new Uri($"https://{builder.Configuration["KeyVaultName"]}.vault.azure.net/"),
-		new DefaultAzureCredential());
+	builder.AddProductionServices();
 
-	builder.Services.AddOpenTelemetry().UseAzureMonitor();
-}
-
+builder.Services.AddSnowflakeIdProvider(builder.Configuration);
 builder.AddBlobStorage();
-builder.AddMessaging("api", handlesMessages: false);
+builder.AddApiMessaging();
+
 var applicationContext = new ApplicationContext([
 	new UsersModule(builder),
 	new CommunityModule(builder),

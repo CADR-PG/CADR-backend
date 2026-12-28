@@ -1,9 +1,8 @@
-using Azure.Identity;
-using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Community;
 using Payments.Stripe;
 using Projects;
 using Shared;
+using Shared.Extensions;
 using Shared.Messaging;
 using Shared.Modules;
 using Shop;
@@ -12,15 +11,10 @@ using Users;
 var builder = Host.CreateApplicationBuilder(args);
 
 if (builder.Environment.IsProduction())
-{
-	builder.Configuration.AddAzureKeyVault(
-		new Uri($"https://{builder.Configuration["KeyVaultName"]}.vault.azure.net/"),
-		new DefaultAzureCredential());
+	builder.AddProductionServices();
 
-	builder.Services.AddOpenTelemetry().UseAzureMonitor();
-}
+builder.AddBrokerMessaging();
 
-builder.AddMessaging("message-broker", handlesMessages: true);
 var applicationContext = new ApplicationContext([
 	new UsersModule(builder),
 	new ProjectsModule(builder),

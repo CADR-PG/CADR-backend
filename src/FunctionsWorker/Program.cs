@@ -1,12 +1,10 @@
-using Azure.Identity;
-using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Community;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Projects;
 using Shared;
+using Shared.Extensions;
 using Shared.Modules;
 using Shop;
 using Users;
@@ -23,13 +21,7 @@ builder.Configuration
 	.AddEnvironmentVariables();
 
 if (builder.Environment.IsProduction())
-{
-	builder.Configuration.AddAzureKeyVault(
-		new Uri($"https://{builder.Configuration["KeyVaultName"]}.vault.azure.net/"),
-		new DefaultAzureCredential());
-
-	builder.Services.AddOpenTelemetry().UseAzureMonitor();
-}
+	builder.AddProductionServices();
 
 var applicationContext = new ApplicationContext([
 	new UsersModule(builder),

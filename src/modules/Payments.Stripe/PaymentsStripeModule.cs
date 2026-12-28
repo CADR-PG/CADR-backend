@@ -8,6 +8,7 @@ using Payments.Stripe.Database;
 using Payments.Stripe.Services;
 using Payments.Stripe.Settings;
 using Shared.Endpoints;
+using Shared.Exceptions;
 using Shared.Messaging;
 using Shared.Modules;
 using Shared.Settings;
@@ -31,7 +32,10 @@ public class PaymentsStripeModule : IModule
 
 	public void RegisterApi(IHostApplicationBuilder builder)
 	{
-		AddStripe(builder);
+		var settings = AddStripe(builder);
+		if (string.IsNullOrWhiteSpace(settings.WebhookSecret) || settings.SuccessUrl?.IsAbsoluteUri != true || settings.CancelUrl?.IsAbsoluteUri != true)
+			throw new CadrException("`Payments:Stripe` requires WebhookSecret and absolute SuccessUrl and CancelUrl for the API.");
+
 		builder.Services.ConfigureWolverine(options =>
 		{
 			RoutePaymentsCommands(options);
@@ -69,17 +73,17 @@ public class PaymentsStripeModule : IModule
 		options.CodeGeneration.AlwaysUseServiceLocationFor<IPaymentsProvider>();
 	}
 
-	private static void AddStripe(IHostApplicationBuilder builder)
+	private static StripeClientSettings AddStripe(IHostApplicationBuilder builder)
 	{
 		var services = builder.Services;
 		var configuration = builder.Configuration;
 
-		var stripeClientSettings = configuration.GetSettings<StripeClientSettings>();
+		var stripeClientSettings = services.AddSettingsWithOptions<StripeClientSettings>(configuration);
 		services.AddSingleton<IStripeClient>(new StripeClient(stripeClientSettings.SecretApiKey));
-		services.AddSettingsWithOptions<StripeClientSettings>(configuration);
 		services.AddScoped<StripeCustomersService>();
 		services.AddScoped<StripeProductsService>();
 		services.AddScoped<IPaymentsProvider, PaymentsProvider>();
+		return stripeClientSettings;
 	}
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)

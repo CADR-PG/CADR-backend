@@ -1,10 +1,10 @@
-using Azure.Storage.Blobs;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Payments.Stripe.Contracts.Events;
 using Shared.Endpoints;
+using Shared.Extensions;
 using Shared.Messaging;
 using Shared.Modules;
 using Shop.Database;
@@ -31,8 +31,7 @@ public class ShopModule : IModule
 	}
 
 	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
-		=> services.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(GameVersion.BlobContainerName)
-			.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+		=> services.CreateBlobContainerIfNotExistsAsync(GameVersion.BlobContainerName, cancellationToken);
 
 	public void RegisterApi(IHostApplicationBuilder builder)
 	{

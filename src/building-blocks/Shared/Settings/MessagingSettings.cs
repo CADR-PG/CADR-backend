@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Shared.Settings;
 
 public sealed record MessagingSettings : ISettings
@@ -5,6 +7,7 @@ public sealed record MessagingSettings : ISettings
 	public static string SectionName => "Shared:Messaging";
 
 	/// <summary>Azure Service Bus (or Azure Service Bus emulator) connection string.</summary>
+	[Required]
 	public required string AzureServiceBusConnectionString { get; init; }
 
 	/// <summary>

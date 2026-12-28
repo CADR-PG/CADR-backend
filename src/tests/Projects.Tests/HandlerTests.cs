@@ -1,12 +1,6 @@
 using Azure.Storage.Blobs;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.VisualStudio.TestPlatform.TestHost;
 using Projects.Database;
 using Projects.Entities;
 using Projects.Endpoints;
@@ -15,8 +9,6 @@ using Projects.Endpoints.Projects;
 using Projects.ReadModels;
 using Shared.Endpoints.Requests;
 using Shared.ValueObjects;
-using System.Net;
-using System.Net.Http.Json;
 using Testcontainers.Azurite;
 using Testcontainers.PostgreSql;
 

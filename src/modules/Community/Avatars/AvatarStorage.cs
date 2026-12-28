@@ -44,7 +44,4 @@ internal sealed class AvatarStorage(BlobServiceClient blobServiceClient, ILogger
 			logger.LogWarning(exception, "Failed to delete the avatar blob of user {UserId}", userId);
 		}
 	}
-
-	public Task CreateContainerIfNotExists(CancellationToken cancellationToken)
-		=> _container.CreateIfNotExistsAsync(PublicAccessType.Blob, cancellationToken: cancellationToken);
 }

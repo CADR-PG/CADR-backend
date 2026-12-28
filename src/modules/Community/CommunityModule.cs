@@ -1,16 +1,16 @@
+using Azure.Storage.Blobs.Models;
 using Community.Avatars;
 using Community.Database;
 using Community.Realtime;
 using Community.Services;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shared.Endpoints;
+using Shared.Extensions;
 using Shared.Messaging;
 using Shared.Modules;
-using Shared.Services;
 using Shared.Settings;
 using System.Runtime.CompilerServices;
 using Users.Contracts.Events;
@@ -33,15 +33,12 @@ public class CommunityModule : IModule
 	}
 
 	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
-		=> services.GetRequiredService<AvatarStorage>().CreateContainerIfNotExists(cancellationToken);
+		=> services.CreateBlobContainerIfNotExistsAsync(AvatarStorage.ContainerName, cancellationToken, PublicAccessType.Blob);
 
 	public void RegisterApi(IHostApplicationBuilder builder)
 	{
 		var services = builder.Services;
-		var configuration = builder.Configuration;
 
-		services.AddTimeProvider();
-		services.AddSnowflakeIdProvider(configuration);
 		services.AddScoped<FriendshipsService>();
 		services.AddSingleton<AvatarStorage>();
 		services.AddSingleton<AvatarUrls>();
@@ -77,13 +74,12 @@ public class CommunityModule : IModule
 	{
 		var services = builder.Services;
 
-		services.AddSettingsWithOptions<RealtimeSettings>(builder.Configuration);
+		var settings = services.AddSettingsWithOptions(builder.Configuration, new RealtimeSettings());
 		services.AddSingleton<RealtimeConnectionRegistry>();
 		services.AddHostedService<RealtimeHeartbeatService>();
 		services.AddScoped<IRealtimePublisher, RealtimePublisher>();
 		services.AddScoped<ChatRealtimeNotifier>();
 
-		var settings = builder.Configuration.GetSection(RealtimeSettings.SectionName).Get<RealtimeSettings>() ?? new RealtimeSettings();
 		services.ConfigureWolverine(options => ConfigureRealtime(options, settings));
 	}
 
@@ -95,7 +91,7 @@ public class CommunityModule : IModule
 	/// <remarks>
 	/// The subscription is created on startup, so the API needs the <c>Manage</c> claim on Azure Service Bus
 	/// and <c>Shared:Messaging:AutoProvision</c> enabled. Subscriptions of stopped instances are deleted by Azure Service Bus when idle.
-	/// Explicit endpoint modes override the durable inbox/outbox policies of <c>Shared.Messaging.Extensions.AddMessaging</c>.
+	/// Explicit endpoint modes override the durable inbox/outbox policies of <c>Shared.Messaging.Extensions.AddApiMessaging</c>.
 	/// </remarks>
 	internal static void ConfigureRealtime(WolverineOptions options, RealtimeSettings settings)
 	{

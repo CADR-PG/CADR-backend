@@ -9,9 +9,14 @@ public class JwtSettings : ISettings
 
 	[Required]
 	public required string AccessSecret { get; set; }
+	[PositiveDuration]
 	public required TimeSpan AccessLifetime { get; set; }
+	[Required]
 	public required string RefreshSecret { get; set; }
+	[PositiveDuration]
 	public required TimeSpan RefreshLifetime { get; set; }
+	[Required]
 	public required string Issuer { get; set; }
+	[Required]
 	public required string Audience { get; set; }
 }

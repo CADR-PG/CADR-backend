@@ -11,6 +11,12 @@ namespace Shared.Messaging;
 
 public static class Extensions
 {
+	public static void AddApiMessaging(this IHostApplicationBuilder builder)
+		=> builder.AddMessaging("api", handlesMessages: false);
+
+	public static void AddBrokerMessaging(this IHostApplicationBuilder builder)
+		=> builder.AddMessaging("message-broker", handlesMessages: true);
+
 	/// <summary>
 	/// Configures Wolverine with Azure Service Bus as the transport and the transactional outbox / durable inbox
 	/// stored in PostgreSQL. Modules add their own routing (publishing rules, subscriptions, handler discovery)
@@ -25,13 +31,13 @@ public static class Extensions
 	/// <c>false</c> for hosts that only publish messages through the outbox (e.g. the API),
 	/// <c>true</c> for hosts that listen to subscriptions and run message handlers (the message broker).
 	/// </param>
-	public static void AddMessaging(this IHostApplicationBuilder builder, string serviceName, bool handlesMessages)
+	private static void AddMessaging(this IHostApplicationBuilder builder, string serviceName, bool handlesMessages)
 	{
 		var postgreSqlSettings = builder.Configuration.GetSettings<PostgreSqlSettings>();
 		var messagingSettings = builder.Configuration.GetSettings<MessagingSettings>();
 
-		if (string.IsNullOrWhiteSpace(messagingSettings.AzureServiceBusConnectionString))
-			throw new CadrException($"`{MessagingSettings.SectionName}:{nameof(MessagingSettings.AzureServiceBusConnectionString)}` is required.");
+		if (messagingSettings.UsesAzureServiceBusEmulator && string.IsNullOrWhiteSpace(messagingSettings.AzureServiceBusManagementConnectionString))
+			throw new CadrException($"`{MessagingSettings.SectionName}:{nameof(MessagingSettings.AzureServiceBusManagementConnectionString)}` is required by the Azure Service Bus emulator.");
 
 		builder.UseWolverine(options =>
 		{
@@ -46,8 +52,7 @@ public static class Extensions
 			var azureServiceBus = messagingSettings.UsesAzureServiceBusEmulator
 				? options.UseAzureServiceBusEmulator(
 					messagingSettings.AzureServiceBusConnectionString,
-					messagingSettings.AzureServiceBusManagementConnectionString
-					?? throw new CadrException($"`{MessagingSettings.SectionName}:{nameof(MessagingSettings.AzureServiceBusManagementConnectionString)}` is required by the Azure Service Bus emulator."))
+					messagingSettings.AzureServiceBusManagementConnectionString!)
 				: options.UseAzureServiceBus(messagingSettings.AzureServiceBusConnectionString);
 
 			if (messagingSettings.AutoProvision)

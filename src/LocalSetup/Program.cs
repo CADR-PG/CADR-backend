@@ -1,5 +1,4 @@
 using Azure.Storage.Blobs;
-using Community.Avatars;
 using Community.Services;
 using LocalSetup;
 using LocalSetup.Seeders;
@@ -56,7 +55,6 @@ await host.StopAsync();
 static void RegisterServices(HostApplicationBuilder builder)
 {
 	var services = builder.Services;
-	services.AddSingleton<AvatarStorage>();
 	services.AddSnowflakeIdProvider(builder.Configuration);
 	services.AddScoped<UserProfilesSynchronizer>();
 	services.AddScoped<ShopUsersSynchronizer>();

@@ -6,12 +6,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Payments.Stripe.Database;
+using Shared.Exceptions;
 using Shared.Extensions;
+using Shared.Messaging;
 using Shared.Modules;
+using Shared.Services;
 using Shop.Database;
 using Users.Contracts;
 using Users.Database;
-using Wolverine;
 using Wolverine.AzureServiceBus;
 using Wolverine.Runtime;
 
@@ -25,20 +27,30 @@ public sealed class ModuleRegistrationTests
 	public void OnlyBrokerConsumesSharedEndpoints(bool isBroker)
 	{
 		var builder = CreateBuilder();
-		builder.Configuration.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "api-settings.json"));
-		builder.UseWolverine(options => options.UseAzureServiceBus(
-			"Endpoint=sb://cadr-tests.servicebus.windows.net/;SharedAccessKeyName=tests;SharedAccessKey=dGVzdHM=").AutoProvision());
+		if (isBroker)
+		{
+			builder.Configuration["Payments:Stripe:SecretApiKey"] = "sk_test_example";
+			builder.Configuration["Shared:Messaging:AzureServiceBusConnectionString"] =
+				"Endpoint=sb://cadr-tests.servicebus.windows.net/;SharedAccessKeyName=tests;SharedAccessKey=dGVzdHM=";
+			builder.AddBrokerMessaging();
+		}
+		else
+		{
+			builder.Configuration.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "api-settings.json"));
+			builder.Services.AddSnowflakeIdProvider(builder.Configuration);
+			builder.AddBlobStorage();
+			builder.AddApiMessaging();
+		}
+
 		var context = ModuleRegistration.CreateContext(builder);
 		if (isBroker)
 			builder.RegisterMessageBrokerModules(context);
 		else
-		{
-			builder.AddBlobStorage();
 			builder.RegisterApiModules(context);
-		}
 
 		using var host = builder.Build();
 		var options = host.Services.GetRequiredService<IWolverineRuntime>().Options;
+		Assert.Equal(isBroker ? "message-broker" : "api", options.ServiceName);
 		var endpoints = options.Transports.AllEndpoints().ToDictionary(endpoint => endpoint.Uri.ToString());
 		Assert.Equal(isBroker, endpoints["asb://queue/payments.commands"].IsListener);
 		Assert.Equal(isBroker, endpoints["asb://topic/users.user-registered/community"].IsListener);
@@ -56,6 +68,33 @@ public sealed class ModuleRegistrationTests
 		var transport = options.Transports.GetOrCreate<AzureServiceBusTransport>();
 		var subscription = transport.Topics["payments.payment-status-changed"].FindOrCreateSubscription("shop");
 		Assert.True(subscription.Options.RequiresSession);
+	}
+
+	[Theory]
+	[InlineData("Users:JsonWebTokens:RefreshLifetime", "00:00:00", "RefreshLifetime")]
+	[InlineData("Users:OAuthProviders:Google:ClientSecret", " ", "ClientSecret")]
+	[InlineData("Shared:Mailing:SmtpPort", "65536", "SmtpPort")]
+	[InlineData("Community:Realtime:ConnectionBufferCapacity", "0", "ConnectionBufferCapacity")]
+	[InlineData("Payments:Stripe:WebhookSecret", "", "WebhookSecret")]
+	public void ApiRejectsInvalidSettingsBeforeStartup(string key, string value, string field)
+	{
+		var builder = CreateBuilder();
+		builder.Configuration.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "api-settings.json"));
+		builder.Configuration[key] = value;
+		var context = ModuleRegistration.CreateContext(builder);
+
+		var error = Assert.Throws<CadrException>(() => builder.RegisterApiModules(context));
+		Assert.Contains(field, error.Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void BrokerRequiresManagementConnectionForServiceBusEmulator()
+	{
+		var builder = CreateBuilder();
+		builder.Configuration["Shared:Messaging:AzureServiceBusConnectionString"] = "Endpoint=sb://localhost;UseDevelopmentEmulator=true;";
+
+		var error = Assert.Throws<CadrException>(() => builder.AddBrokerMessaging());
+		Assert.Contains("AzureServiceBusManagementConnectionString", error.Message, StringComparison.Ordinal);
 	}
 
 	[Fact]
