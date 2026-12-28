@@ -5,8 +5,8 @@ using Shared.ValueObjects;
 using Testcontainers.PostgreSql;
 using Users.Contracts.ReadModels;
 using Users.Database;
-using Users.Entities;
 using Users.Endpoints;
+using Users.Entities;
 using Users.ReadModels;
 using Users.Services;
 

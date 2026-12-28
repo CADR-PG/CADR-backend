@@ -1,12 +1,12 @@
-using Community.Entities.Chats;
-using Community.Entities.UserSettings;
 using Community.Endpoints.ChatMessages;
 using Community.Endpoints.ChatParticipants;
 using Community.Endpoints.Chats;
 using Community.Endpoints.UserSettings;
+using Community.Entities.Chats;
+using Community.Entities.UserSettings;
 using Community.Models.Chats;
-using Community.ValueObjects;
 using Community.Tests.Infrastructure;
+using Community.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Shared.Services;
 using Shared.ValueObjects;

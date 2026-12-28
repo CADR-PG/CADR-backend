@@ -1,6 +1,6 @@
 using Community.Database;
-using Community.Entities.UserSettings;
 using Community.Endpoints.UserProfiles;
+using Community.Entities.UserSettings;
 using Community.Services;
 using Community.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;

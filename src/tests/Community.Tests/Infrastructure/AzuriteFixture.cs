@@ -1,6 +1,6 @@
 using Azure.Storage.Blobs;
-using Community.Avatars;
 using Azure.Storage.Blobs.Models;
+using Community.Avatars;
 using Testcontainers.Azurite;
 
 namespace Community.Tests.Infrastructure;

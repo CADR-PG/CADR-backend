@@ -1,7 +1,7 @@
 using Community.Database;
 using Community.Database.Extensions;
-using Community.Entities.UserSettings;
 using Community.Endpoints.UserProfiles;
+using Community.Entities.UserSettings;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

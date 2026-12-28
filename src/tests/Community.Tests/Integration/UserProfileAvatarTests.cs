@@ -1,7 +1,6 @@
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Community.Avatars;
-using Community.Entities.UserProfiles;
 using Community.Endpoints.ChatMessages;
 using Community.Endpoints.ChatParticipants;
 using Community.Endpoints.Chats;
@@ -9,6 +8,7 @@ using Community.Endpoints.FriendRequests;
 using Community.Endpoints.Friends;
 using Community.Endpoints.UserBlocks;
 using Community.Endpoints.UserProfiles;
+using Community.Entities.UserProfiles;
 using Community.Models.Chats;
 using Community.Models.Friendships;
 using Community.Models.Profiles;

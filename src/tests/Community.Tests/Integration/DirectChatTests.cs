@@ -1,7 +1,7 @@
-using Community.Entities.Chats;
 using Community.Endpoints.ChatMessages;
 using Community.Endpoints.Chats;
 using Community.Endpoints.UserBlocks;
+using Community.Entities.Chats;
 using Community.Models.Chats;
 using Community.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;

@@ -1,6 +1,6 @@
 using Community.Entities.Chats;
-using Community.ValueObjects;
 using Community.Tests.Infrastructure;
+using Community.ValueObjects;
 using Microsoft.Extensions.Time.Testing;
 using Shared.ValueObjects;
 

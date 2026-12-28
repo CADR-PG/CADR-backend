@@ -1,7 +1,7 @@
-using Community.Entities.Friendships;
 using Community.Endpoints.FriendRequests;
 using Community.Endpoints.Friends;
 using Community.Endpoints.UserBlocks;
+using Community.Entities.Friendships;
 using Community.Models.Friendships;
 using Community.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;

@@ -1,5 +1,5 @@
-using Community.Entities.UserSettings;
 using Community.Endpoints.UserSettings;
+using Community.Entities.UserSettings;
 using Community.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Shared.ValueObjects;

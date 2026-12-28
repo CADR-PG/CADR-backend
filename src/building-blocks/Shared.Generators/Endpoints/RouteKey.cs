@@ -20,7 +20,7 @@ internal static class RouteKey
 			var model = compilation.GetSemanticModel(expression.SyntaxTree);
 			if (model.GetConstantValue(expression, token) is { HasValue: true, Value: string text }) return text;
 			return model.GetSymbolInfo(expression, token).Symbol is IFieldSymbol
-				{ Name: "Empty", ContainingType.SpecialType: SpecialType.System_String } ? string.Empty : null;
+			{ Name: "Empty", ContainingType.SpecialType: SpecialType.System_String } ? string.Empty : null;
 		}
 
 		if (Property("Route") is not { } route || Constant(route) is not { } suffix || Property("Group") is not { } group)
