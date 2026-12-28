@@ -1,0 +1,93 @@
+using Azure.Storage.Blobs;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using Projects.Database;
+using Projects.Endpoints;
+using Projects.Endpoints.Assets.Files;
+using Projects.Endpoints.Projects;
+using Projects.Entities;
+using Projects.ReadModels;
+using Shared.Endpoints.Requests;
+using Shared.ValueObjects;
+using Testcontainers.Azurite;
+using Testcontainers.PostgreSql;
+
+namespace Projects.Tests;
+
+public sealed class HandlerTests : IAsyncLifetime, IDisposable
+{
+	private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:15-alpine")
+		.Build();
+
+	private ProjectsDbContext _dbContext = null!;
+
+	private readonly AzuriteContainer _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite")
+		.Build();
+	public async Task InitializeAsync()
+	{
+		await _postgres.StartAsync();
+		await _azurite.StartAsync();
+
+		var options = new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(_postgres.GetConnectionString()).Options;
+		_dbContext = new ProjectsDbContext(options);
+		await _dbContext.Database.MigrateAsync();
+	}
+
+	public async Task DisposeAsync()
+	{
+		await _dbContext.DisposeAsync();
+		await _postgres.DisposeAsync();
+		await _azurite.DisposeAsync();
+	}
+
+	public void Dispose() => _dbContext.Dispose();
+
+	[Fact]
+	public async Task CreateProject()
+	{
+		// arrange
+		var projectData = new AddProject.Data("TestProject", "TestDescription");
+		var userId = Guid.NewGuid();
+
+		// act
+		var request = new AddProject(projectData, new CurrentUser(userId), _dbContext);
+		var result = await AddProjectEndpoint.Handle(request, CancellationToken.None);
+
+		// assert
+		Assert.IsType<Ok<ProjectReadModel>>(result);
+	}
+
+	[Fact]
+	public async Task CreateFile()
+	{
+		var blobServiceClient = new BlobServiceClient(_azurite.GetConnectionString());
+		var userId = Guid.NewGuid();
+		var project = new Project()
+		{
+			Id = Guid.NewGuid(),
+			EditorMetaData = "{}",
+			LastUpdate = DateTime.UtcNow,
+			UserId = userId,
+			MainSceneFileId = Guid.NewGuid(),
+			Description = "TestProject",
+			Name = "TestProject"
+		};
+		_dbContext.Projects.Add(project);
+		await _dbContext.SaveChangesAsync();
+		var fileId = Guid.NewGuid();
+		var directory = AssetsDirectory.CreateRoot(project.Id);
+		_dbContext.AssetsDirectories.Add(directory);
+		await _dbContext.SaveChangesAsync();
+		var size = 40u;
+		var fileData = new CreateFile.Data("TestFile", directory.Id, size);
+
+		// act
+		var request = new CreateFile(fileData, new CurrentUser(userId), project.Id, _dbContext, blobServiceClient);
+		var result = await CreateFileEndpoint.Handle(request, CancellationToken.None);
+
+		// assert
+
+		Assert.IsType<Created<AssetsFileUploadReadModel>>(result);
+
+	}
+}

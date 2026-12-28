@@ -16,11 +16,11 @@ API documentation and the live production instance are available at:
 
 ## ⚙️ Technologies
 
-The project is written in **C#** using **.NET 9** and **ASP.NET Core** framework.
+The project is written in **C#** using **.NET 11** and **ASP.NET Core** framework.
 
 Technologies and services used:
 
-* 🧩 **.NET 9**
+* 🧩 **.NET 11**
 * 🚀 **ASP.NET Core**
 * 🗄️ **Entity Framework Core**
 * 🐘 **PostgreSQL**
@@ -33,7 +33,7 @@ Technologies and services used:
 ### 🔐 Setting up HTTPS Certificates (one-time)
 
 Before the first run, local development HTTPS certificates need to be configured.
-Documentation: [ASP.NET Core – Docker HTTPS setup](https://learn.microsoft.com/en-us/aspnet/core/security/docker-https?view=aspnetcore-9.0)
+Documentation: [ASP.NET Core – Docker HTTPS setup](https://learn.microsoft.com/en-us/aspnet/core/security/docker-https?view=aspnetcore-11.0)
 
 #### Linux / macOS:
 
@@ -61,8 +61,48 @@ docker compose -f tools/docker/docker-compose.yml up -d --build
 
 Local development links:
 - CADR API (HTTP): http://localhost:8080/
-- CADR API (HTTPS): https://localhost:8081/
 - mailpit (email & SMTP testing): http://localhost:8025/
+
+### API startup (all environments, including production)
+
+Each host validates its settings during registration. Production hosts load Key Vault (`KeyVaultName`) and Azure Monitor before registering modules. The API needs OAuth credentials, JWT, SMTP, Stripe (`SecretApiKey`, `WebhookSecret`, absolute `SuccessUrl` and `CancelUrl`) and `Shared:SnowflakeId:GeneratorId` (0–1023, unique per running generator). Supply missing Development credentials through user secrets or environment variables. The broker only needs `Payments:Stripe:SecretApiKey` for Stripe. LocalSetup needs neither Stripe nor Service Bus.
+
+The API and LocalSetup each register one `BlobServiceClient` via `AddBlobStorage()` using `AzureSettings` (`Azure:StorageAccountConnectionString`).
+
+Before accepting requests, the API applies pending EF Core migrations for all modules in registration order (Users first). It then runs `IModule.InitializeInfrastructureAsync` to create missing Blob containers: `project-assets-files` and `games-snapshots` (private), and `community-avatars` (public blob reads). Existing containers and their access policies are not changed. The API does not seed demo data or set development CORS rules.
+
+`AddApiMessaging()` and `AddBrokerMessaging()` configure the host-specific Wolverine policies. `IModule.RegisterApi` configures Wolverine publishing routes and declares broker subscriptions. Each `BrokerSubscription` defines the topic, subscription name and session requirement for both hosts. With `Shared:Messaging:AutoProvision` enabled (default), Wolverine creates the missing Service Bus queue `payments.commands`, topics and subscriptions on startup, even when the broker is offline. Only the broker consumes its subscriptions and manages its own retry/response queues. The API listens to its own real-time subscription.
+
+The API identity needs PostgreSQL migration privileges, permission to create Blob containers and the Service Bus `Manage` claim. A migration or container creation failure prevents startup. Deploy schema changes compatible with older replicas still running during a rolling update.
+
+### Local setup
+
+`cadr.local-setup` is a one-shot job. It waits for PostgreSQL and Azurite, applies all module migrations, creates the blob containers, configures blob CORS for `http://localhost:5173` and `https://localhost:5173`, then seeds the same dataset on every run. **Exited (0) is expected.** The API, message broker and Functions worker wait for successful completion. The job does not need Stripe, Service Bus or API credentials.
+
+A fresh instance includes 24 accounts with profiles and wallets, avatars, friends, an invitation, chat, 23 projects, 22 published games and 21 entries in Alice's library. The 20 extra projects reuse the two example scenes for pagination testing.
+
+Use `alice@example.com` / `TestPassword123!` to explore **Skyline** and **Sandbox**, or `charlie@example.com` with the same password to edit **Copper Cube**. `diana@example.com` is confirmed; `bob@example.com` is deliberately unconfirmed. The scenes demonstrate static geometry and cameras, not complete games.
+
+```bash
+# Prepare only the local database and storage (no API or messaging).
+docker compose -f tools/docker/docker-compose.yml up --build -d cadr.local-setup
+docker compose -f tools/docker/docker-compose.yml logs -f cadr.local-setup
+
+# Re-run the job against running infrastructure.
+docker compose -f tools/docker/docker-compose.yml run --rm cadr.local-setup
+```
+
+When running the API from an IDE, setup is optional unless you want demo data and local Blob CORS. With PostgreSQL (`cadr`, local port 5432) and Azurite (port 10000) already running:
+
+```bash
+DOTNET_ENVIRONMENT=Development dotnet run --project src/LocalSetup
+```
+
+The job fills in missing data and blobs without resetting existing accounts, projects or blob contents. An email belonging to a different account ID is a conflict, not permission to overwrite that account. For a completely fresh instance, `docker compose -f tools/docker/docker-compose.yml down -v` **deletes all Compose volumes, including local work and Mailpit data**.
+
+Each host builds its module list with calls such as `new UsersModule(builder)`. These register the module's database and shared providers before host-specific services (`RegisterApi`, `RegisterMessageBroker` or `RegisterFunctions`). `LocalSetup` uses only the shared registrations. To add a database, call `builder.AddModuleDbContext<TContext>(Name)` in the module's constructor, reference the module in `LocalSetup.csproj`, and add it to `ModuleRegistration.cs` in migration order. The shared `InitializeInfrastructure` method migrates `IEnumerable<DbContext>` in registration order (Users before Community), using the same scoped instances as the seeders. Registering infrastructure alone does not run migrations.
+
+`src/LocalSetup/Data/DatabaseSeedData.cs` defines all database seed data, including accounts. Avatars, scenes and textures live in `src/LocalSetup/Data/Blobs/`. `src/LocalSetup/` owns the local CORS configuration and demo data. Each seeder in `Seeders/` shares a file with its `*LocalData` records. The host uses `InternalsVisibleTo` to reuse internal contexts and services without exposing them publicly. `LocalSetupRunner` in `src/LocalSetup/LocalSetupRunner.cs` calls static seeders with explicit dependencies and data from a single `static readonly DatabaseSeedData` field. Seeders require no DI container. The order is: accounts first, then profile and wallet synchronization, community data, projects and finally games. Published snapshots use the original fixtures rather than copying later edits from the project. Run `tools/docker/test-local-setup.sh` to test fresh startup, repeat startup and recovery after storage loss in disposable containers. It does not use your local Compose volumes.
 
 ---
 
@@ -95,7 +135,7 @@ Project management module (currently linked to `users` module, planned to be sep
 
 ## 📨 Messaging between modules
 
-Modules communicate asynchronously with **integration events** (contracts live in `*.Contracts` projects) using
+Modules communicate asynchronously with **integration events** (contracts live in `src/modules/<Module>/Contracts` under the `<Module>.Contracts` namespace) using
 [Wolverine](https://wolverinefx.net/) and **Azure Service Bus** topics (one subscription per consuming module):
 
 - **`API`** publishes events through Wolverine's **transactional outbox** (`IDbContextOutbox<TDbContext>`) - the event is committed in the same transaction as the business data,
@@ -104,7 +144,7 @@ Modules communicate asynchronously with **integration events** (contracts live i
 Each process keeps its outbox/inbox in its own PostgreSQL schema (`wolverine_api`, `wolverine_message_broker`).
 Modules register their handlers in `IModule.RegisterMessageBroker`.
 
-Events carry identifiers only - consumers fetch current data through the public module APIs in `*.Contracts`
+Events carry identifiers only - consumers fetch current data through the public module APIs in `<Module>.Contracts`
 (e.g. `Users.Contracts.IUsersProvider`), which can be injected into message handlers.
 
 | Event | Publisher | Topic | Consumers |
@@ -168,15 +208,14 @@ the public URL of the blob, built from the storage account connection string (`A
 `?v={AvatarChangedAt in Unix ms}` – Blob Storage ignores it, but a changed avatar gets a new URL, so blobs are served with
 `Cache-Control: public, max-age=31536000` (a CDN has to include the query string in the cache key).
 
-In production the `community-avatars` container has to exist with **anonymous read access to blobs** (`Blob` access level, account setting
-`AllowBlobPublicAccess`), or be served by a CDN. In `Development` the API creates it on startup.
+To create `community-avatars` with **anonymous read access to blobs** (`Blob` access level), enable `AllowBlobPublicAccess` on the storage account. If using a private origin with a CDN, pre-create the container and configure delivery separately.
 
 ---
 
 ## ⏱️ Scheduled jobs (Azure Functions)
 
-**`FunctionsWorker`** is an Azure Functions host (isolated worker, .NET 10) that references the modules.
-Functions are defined **in the modules** (`<Module>.Core/Functions/*Function.cs`), their dependencies are registered in `IModule.RegisterFunctions`.
+**`FunctionsWorker`** is an Azure Functions host (isolated worker, .NET 11) that references the modules.
+Functions are defined **in the modules** (`src/modules/<Module>/Functions/*Function.cs`), their dependencies are registered in `IModule.RegisterFunctions`.
 
 | Function | Module | Trigger | Description |
 |----------|--------|---------|-------------|
@@ -197,7 +236,6 @@ docker exec cadr-functions-worker curl -s -X POST localhost/admin/functions/Comm
 ## 🔧 Planned Refactor
 
 ### Refactoring and Future Development:
-- migrate to **.NET 10**
 - separate `projects` module from `users`
 - change project storage → **Azure Blob Storage**
 - update CI/CD and Azure deployment process

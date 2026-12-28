@@ -1,15 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
     <UserSecretsId>7ad83088-e863-4d4c-a53f-9fd1d238e0fa</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Azure.Extensions.AspNetCore.Configuration.Secrets" />
-    <PackageReference Include="Azure.Identity" />
-    <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" />
     <PackageReference Include="SonarAnalyzer.CSharp">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -18,12 +14,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Community\Community.Core\Community.Core.csproj" />
-    <ProjectReference Include="..\Payments\Payments.Stripe\Payments.Stripe.csproj" />
-    <ProjectReference Include="..\Projects\Projects.Core\Projects.Core.csproj" />
-    <ProjectReference Include="..\Shared\Shared.csproj" />
-    <ProjectReference Include="..\Shop\Shop.Core\Shop.Core.csproj" />
-    <ProjectReference Include="..\Users\Users.Core\Users.Core.csproj" />
+    <ProjectReference Include="..\modules\Community\Community.csproj" />
+    <ProjectReference Include="..\modules\Payments.Stripe\Payments.Stripe.csproj" />
+    <ProjectReference Include="..\modules\Projects\Projects.csproj" />
+    <ProjectReference Include="..\building-blocks\Shared\Shared.csproj" />
+    <ProjectReference Include="..\modules\Shop\Shop.csproj" />
+    <ProjectReference Include="..\modules\Users\Users.csproj" />
   </ItemGroup>
 
 </Project>

@@ -12,9 +12,12 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 11.0.x
     - name: Restore dependencies
-      run: dotnet restore
+      run: |
+        dotnet restore
+        # Solution restore skips the Functions SDK's project-level extension restore hook.
+        dotnet restore src/FunctionsWorker/FunctionsWorker.csproj
     - name: Format
       run: dotnet format --verify-no-changes --verbosity diagnostic
     - name: Build

@@ -1,34 +1,28 @@
-using Azure.Identity;
-using Azure.Monitor.OpenTelemetry.AspNetCore;
-using Community.Core;
+using Community;
 using Payments.Stripe;
-using Projects.Core;
+using Projects;
 using Shared;
+using Shared.Extensions;
 using Shared.Messaging;
 using Shared.Modules;
-using Shop.Core;
-using Users.Core;
+using Shop;
+using Users;
 
 var builder = Host.CreateApplicationBuilder(args);
 
+if (builder.Environment.IsProduction())
+	builder.AddProductionServices();
+
+builder.AddBrokerMessaging();
+
 var applicationContext = new ApplicationContext([
-	new UsersModule(),
-	new ProjectsModule(),
-	new ShopModule(),
-	new CommunityModule(),
-	new PaymentsStripeModule()
+	new UsersModule(builder),
+	new ProjectsModule(builder),
+	new ShopModule(builder),
+	new CommunityModule(builder),
+	new PaymentsStripeModule(builder)
 ]);
 
-if (builder.Environment.IsProduction())
-{
-	builder.Configuration.AddAzureKeyVault(
-		new Uri($"https://{builder.Configuration["KeyVaultName"]}.vault.azure.net/"),
-		new DefaultAzureCredential());
-
-	builder.Services.AddOpenTelemetry().UseAzureMonitor();
-}
-
-builder.AddMessaging("message-broker", handlesMessages: true);
 builder.RegisterMessageBrokerModules(applicationContext);
 
 using var host = builder.Build();

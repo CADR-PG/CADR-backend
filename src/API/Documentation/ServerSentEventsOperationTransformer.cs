@@ -10,7 +10,7 @@ namespace API.Documentation;
 /// Data types are registered in the document components, so they are listed among the other models.
 /// </summary>
 /// <remarks>
-/// OpenAPI 3.2 describes event streams with <c>itemSchema</c>, but Microsoft.OpenApi supports only OpenAPI 3.0 and 3.1 so far.
+/// Use <c>schema</c> rather than OpenAPI 3.2 <c>itemSchema</c> for compatibility with OpenAPI 3.0 and 3.1.
 /// </remarks>
 internal sealed class ServerSentEventsOperationTransformer : IOpenApiOperationTransformer
 {
@@ -30,9 +30,9 @@ internal sealed class ServerSentEventsOperationTransformer : IOpenApiOperationTr
 		operation.Responses[$"{StatusCodes.Status200OK}"] = new OpenApiResponse
 		{
 			Description = $"Server-Sent Events: {string.Join(", ", events.Select(serverSentEvent => $"`{serverSentEvent.EventType}`"))}",
-			Content = new Dictionary<string, OpenApiMediaType>
+			Content = new Dictionary<string, IOpenApiMediaType>
 			{
-				[ServerSentEventsExtensions.ContentType] = new() { Schema = new OpenApiSchema { OneOf = variants } }
+				[ServerSentEventsExtensions.ContentType] = new OpenApiMediaType() { Schema = new OpenApiSchema { OneOf = variants } }
 			}
 		};
 	}

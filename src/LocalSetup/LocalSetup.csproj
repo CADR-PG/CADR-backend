@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LocalSetup.Tests" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <ProjectReference Include="../building-blocks/Shared/Shared.csproj" />
+    <ProjectReference Include="../modules/Users/Users.csproj" />
+    <ProjectReference Include="../modules/Community/Community.csproj" />
+    <ProjectReference Include="../modules/Payments.Stripe/Payments.Stripe.csproj" />
+    <ProjectReference Include="../modules/Projects/Projects.csproj" />
+    <ProjectReference Include="../modules/Shop/Shop.csproj" />
+    <None Update="Data/Blobs/**/*;appsettings*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

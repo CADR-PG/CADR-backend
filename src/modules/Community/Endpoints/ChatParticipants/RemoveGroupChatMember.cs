@@ -1,0 +1,76 @@
+using Community.Database;
+using Community.Database.Extensions;
+using Community.Entities.Chats;
+using Community.ValueObjects;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Shared.Endpoints;
+using Shared.Endpoints.Requests;
+using Shared.Endpoints.Results;
+using Shared.ValueObjects;
+
+namespace Community.Endpoints.ChatParticipants;
+
+internal readonly record struct RemoveGroupChatMember(
+	CurrentUser CurrentUser,
+	[FromRoute] ChatId ChatId,
+	[FromRoute] UserId MemberId,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] TimeProvider TimeProvider
+);
+
+internal sealed class RemoveGroupChatMemberEndpoint : IPostEndpoint
+{
+	public static EndpointGroup Group => EndpointGroups.GroupChatParticipants;
+	public static string Route => "{chatId:long}/members/{memberId:guid}";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.Produces(StatusCodes.Status204NoContent)
+		.RequireAuthorization()
+		.ProducesError(400, "`GroupChat.CannotRemoveSelf`")
+		.ProducesError(401, "`UnauthorizedError`")
+		.ProducesError(403, "`GroupChat.Forbidden`, `GroupChat.CannotRemoveAdmin`")
+		.ProducesError(404, "`GroupChat.NotFound`");
+
+	public static async Task<IResult> Handle([AsParameters] RemoveGroupChatMember request, CancellationToken cancellationToken)
+	{
+		var (currentUser, chatId, memberId, dbContext, timeProvider) = request;
+
+		if (memberId == currentUser.Id)
+			return new ErrorResult("GroupChat.CannotRemoveSelf", "Use the leave endpoint to leave a group chat.");
+
+		await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+		await dbContext.LockChatForUpdate(chatId, cancellationToken);
+
+		var currentMemberRole = await dbContext.ChatParticipants
+			.ActiveParticipant(chatId, currentUser.Id)
+			.InGroupChat()
+			.Select(participant => (ChatParticipantRole?)participant.Role)
+			.FirstOrDefaultAsync(cancellationToken);
+
+		if (currentMemberRole is null)
+			return new ErrorResult("GroupChat.NotFound", "Group chat does not exist.", 404);
+
+		if (currentMemberRole != ChatParticipantRole.Admin)
+			return new ErrorResult("GroupChat.Forbidden", "Only group admins can perform this operation.", 403);
+
+		var targetMember = await dbContext.ChatParticipants
+			.Active(chatId)
+			.ByUserId(memberId)
+			.FirstOrDefaultAsync(cancellationToken);
+
+		if (targetMember is null)
+			return Results.NoContent();
+
+		if (targetMember.Role != ChatParticipantRole.Member)
+			return new ErrorResult("GroupChat.CannotRemoveAdmin", "Admins cannot be removed. Demote them to a member first.", 403);
+
+		targetMember.Deactivate(timeProvider);
+		await dbContext.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
+
+		return Results.NoContent();
+	}
+}

@@ -106,6 +106,21 @@ services:
     networks:
       - cadr.network
 
+  cadr.local-setup:
+    build:
+      context: ../..
+      dockerfile: tools/docker/local-setup.Dockerfile
+    environment:
+      DOTNET_ENVIRONMENT: Docker
+    restart: "no"
+    networks:
+      - cadr.network
+    depends_on:
+      cadr.postgres:
+        condition: service_healthy
+      cadr.azurite:
+        condition: service_healthy
+
   cadr.api:
     container_name: cadr-api
     image: cadr.api
@@ -126,11 +141,9 @@ services:
     depends_on:
       cadr.servicebus:
         condition: service_started
-      cadr.postgres:
-        condition: service_healthy
+      cadr.local-setup:
+        condition: service_completed_successfully
       cadr.mailpit:
-        condition: service_healthy
-      cadr.azurite:
         condition: service_healthy
       cadr.stripe:
         condition: service_started
@@ -151,8 +164,8 @@ services:
     # the Service Bus emulator image has no healthcheck - restart until it accepts connections
     restart: on-failure
     depends_on:
-      cadr.postgres:
-        condition: service_healthy
+      cadr.local-setup:
+        condition: service_completed_successfully
       cadr.servicebus:
         condition: service_started
 
@@ -172,7 +185,5 @@ services:
     networks:
       - cadr.network
     depends_on:
-      cadr.postgres:
-        condition: service_healthy
-      cadr.azurite:
-        condition: service_healthy
+      cadr.local-setup:
+        condition: service_completed_successfully

@@ -1,0 +1,117 @@
+using Azure.Storage.Blobs.Models;
+using Community.Avatars;
+using Community.Database;
+using Community.Realtime;
+using Community.Services;
+using FluentValidation;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Shared.Endpoints;
+using Shared.Extensions;
+using Shared.Messaging;
+using Shared.Modules;
+using Shared.Settings;
+using System.Runtime.CompilerServices;
+using Users.Contracts.Events;
+using Wolverine;
+using Wolverine.AzureServiceBus;
+
+[assembly: InternalsVisibleTo("Community.Tests")]
+[assembly: InternalsVisibleTo("LocalSetup")]
+namespace Community;
+
+public class CommunityModule : IModule
+{
+	private static readonly BrokerSubscription UserRegistrations = new(UserRegistered.TopicName, Name);
+
+	public static string Name => "Community";
+
+	public CommunityModule(IHostApplicationBuilder builder)
+	{
+		builder.AddModuleDbContext<CommunityDbContext>(Name);
+	}
+
+	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
+		=> services.CreateBlobContainerIfNotExistsAsync(AvatarStorage.ContainerName, cancellationToken, PublicAccessType.Blob);
+
+	public void RegisterApi(IHostApplicationBuilder builder)
+	{
+		var services = builder.Services;
+
+		services.AddScoped<FriendshipsService>();
+		services.AddSingleton<AvatarStorage>();
+		services.AddSingleton<AvatarUrls>();
+		services.ConfigureWolverine(UserRegistrations.Declare);
+		AddRealtime(builder);
+
+		services.AddValidatorsFromAssemblyContaining<CommunityModule>(includeInternalTypes: true);
+	}
+
+	public void RegisterMessageBroker(IHostApplicationBuilder builder)
+	{
+		builder.Services.ConfigureWolverine(options =>
+		{
+			ConfigureMessageHandlers(options);
+			UserRegistrations.Listen(options);
+		});
+	}
+
+	internal static void ConfigureMessageHandlers(WolverineOptions options)
+	{
+		options.Discovery.IncludeAssembly(typeof(CommunityModule).Assembly);
+
+		// real-time notifications are delivered by the API instances the users are connected to - see ConfigureRealtime
+		options.Discovery.CustomizeHandlerDiscovery(query => query.Excludes.InNamespace(typeof(RealtimeNotificationHandler).Namespace!));
+
+		// DbContextOptions are registered by an opaque factory, so generated handler code has to resolve the DbContext
+		// from the scoped container. Wolverine allows it automatically only for DbContexts registered before UseWolverine().
+		options.CodeGeneration.AlwaysUseServiceLocationFor<CommunityDbContext>();
+	}
+
+	/// <summary>Server-Sent Events (<c>GET /community/events</c>) - API only.</summary>
+	private static void AddRealtime(IHostApplicationBuilder builder)
+	{
+		var services = builder.Services;
+
+		var settings = services.AddSettingsWithOptions(builder.Configuration, new RealtimeSettings());
+		services.AddSingleton<RealtimeConnectionRegistry>();
+		services.AddHostedService<RealtimeHeartbeatService>();
+		services.AddScoped<IRealtimePublisher, RealtimePublisher>();
+		services.AddScoped<ChatRealtimeNotifier>();
+
+		services.ConfigureWolverine(options => ConfigureRealtime(options, settings));
+	}
+
+	/// <summary>
+	/// Every API instance listens to its own subscription of the real-time topic, so every instance receives every notification
+	/// and delivers it only to the recipients connected to it (<see cref="RealtimeNotificationHandler" />).
+	/// Notifications are best effort - neither the sender (outbox) nor the listener (inbox) is durable.
+	/// </summary>
+	/// <remarks>
+	/// The subscription is created on startup, so the API needs the <c>Manage</c> claim on Azure Service Bus
+	/// and <c>Shared:Messaging:AutoProvision</c> enabled. Subscriptions of stopped instances are deleted by Azure Service Bus when idle.
+	/// Explicit endpoint modes override the durable inbox/outbox policies of <c>Shared.Messaging.Extensions.AddApiMessaging</c>.
+	/// </remarks>
+	internal static void ConfigureRealtime(WolverineOptions options, RealtimeSettings settings)
+	{
+		options.Discovery.IncludeType(typeof(RealtimeNotificationHandler));
+
+		options.PublishMessage<RealtimeNotification>()
+			.ToAzureServiceBusTopic(RealtimeNotification.TopicName)
+			.BufferedInMemory();
+
+		options.ListenToAzureServiceBusSubscription(settings.SubscriptionName, subscription =>
+			{
+				subscription.AutoDeleteOnIdle = TimeSpan.FromMinutes(5); // minimum allowed by Azure Service Bus
+				subscription.DefaultMessageTimeToLive = settings.MessageTimeToLive;
+			})
+			.FromTopic(RealtimeNotification.TopicName)
+			.BufferedInMemory()
+			// keeps the order of events (handling is only a channel write, so there is nothing to parallelize)
+			.Sequential();
+	}
+
+	public void MapEndpoints(IEndpointRouteBuilder endpoints)
+		=> endpoints.MapGeneratedEndpoints();
+}

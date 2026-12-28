@@ -1,0 +1,130 @@
+using Community.Avatars;
+using Community.Database;
+using Community.Database.Configurations;
+using Community.Database.Extensions;
+using Community.Entities.Chats;
+using Community.Models.Chats;
+using Community.Realtime;
+using Community.ValueObjects;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Shared.Endpoints;
+using Shared.Endpoints.Requests;
+using Shared.Endpoints.Results;
+using Shared.Endpoints.Validation;
+using Shared.Services;
+using Shared.ValueObjects;
+using System.ComponentModel.DataAnnotations;
+
+namespace Community.Endpoints.ChatMessages;
+
+internal readonly record struct SendChatMessage(
+	CurrentUser CurrentUser,
+	[FromRoute] ChatId ChatId,
+	SendChatMessage.Body Payload,
+	[FromServices] CommunityDbContext DbContext,
+	[FromServices] ISnowflakeIdProvider IdProvider,
+	[FromServices] TimeProvider TimeProvider,
+	[FromServices] ChatRealtimeNotifier RealtimeNotifier,
+	[FromServices] AvatarUrls AvatarUrls
+)
+{
+	internal sealed record Body(
+		Guid ClientMessageId,
+		[property: Required][property: MaxLength(ChatMessageConfiguration.MaxContentLength)] string Content,
+		ChatMessageId? RepliedMessageId
+	);
+}
+
+internal sealed class SendChatMessageEndpoint : IPostEndpoint
+{
+	public static EndpointGroup Group => EndpointGroups.ChatMessages;
+	public static string Route => "send-message";
+
+	public static void Configure(RouteHandlerBuilder endpoint) => endpoint
+		.AddDataAnnotationsValidation<SendChatMessage.Body>()
+		.Produces<ChatMessageReadModel>(StatusCodes.Status201Created)
+		.Produces<ChatMessageReadModel>()
+		.RequireAuthorization()
+		.ProducesError(400, "`ValidationError`, `Message.EmptyContent`, `Message.InvalidClientMessageId`, `Message.InvalidReply`")
+		.ProducesError(401, "`UnauthorizedError`")
+		.ProducesError(403, "`Chat.ReadOnly`")
+		.ProducesError(404, "`Chat.NotFound`");
+
+	public static async Task<IResult> Handle([AsParameters] SendChatMessage request, CancellationToken cancellationToken)
+	{
+		var (currentUser, chatId, payload, dbContext, idProvider, timeProvider, realtimeNotifier, avatarUrls) = request;
+
+		var content = payload.Content.Trim();
+		if (content.Length == 0)
+			return new ErrorResult("Message.EmptyContent", "Message content cannot be empty.");
+		if (payload.ClientMessageId == Guid.Empty)
+			return new ErrorResult("Message.InvalidClientMessageId", "ClientMessageId is required.");
+
+		var participant = await dbContext.ChatParticipants
+			.ActiveParticipant(chatId, currentUser.Id)
+			.FirstOrDefaultAsync(cancellationToken);
+
+		if (participant is null)
+			return new ErrorResult("Chat.NotFound", "Chat not found.", 404);
+
+		var existing = await FindByClientMessageId();
+		if (existing is not null) return Results.Ok(existing);
+
+		var isReadOnly = await dbContext.Chats
+			.ById(chatId)
+			.ReadOnly(dbContext)
+			.AnyAsync(cancellationToken);
+
+		if (isReadOnly)
+			return ChatWriteAccess.ReadOnlyError();
+
+		if (payload.RepliedMessageId is { } replyId)
+		{
+			var messageToReplyExists = await dbContext.ChatMessages
+				.ById(replyId)
+				.InChat(chatId)
+				.NotDeleted()
+				.AnyAsync(message => message.Type != ChatMessageType.Event, cancellationToken);
+
+			if (!messageToReplyExists)
+				return new ErrorResult("Message.InvalidReply", "Replied message does not exist in this chat.");
+		}
+
+		var message = ChatMessage.UserMessage(chatId, currentUser.Id, payload.ClientMessageId, content, payload.RepliedMessageId, idProvider, timeProvider);
+
+		dbContext.ChatMessages.Add(message);
+		participant.MarkAsRead(message.Id, timeProvider);
+
+		try
+		{
+			await dbContext.SaveChangesAsync(cancellationToken);
+		}
+		catch (DbUpdateException exception) when (exception.IsUniqueViolation())
+		{
+			dbContext.ChangeTracker.Clear();
+			existing = await FindByClientMessageId();
+			return Results.Ok(existing);
+		}
+
+		var readModel = await dbContext.ChatMessages
+			.AsNoTracking()
+			.ById(message.Id)
+			.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
+			.FirstAsync(cancellationToken);
+
+		await realtimeNotifier.NotifyParticipants(chatId, RealtimeEvents.ChatMessageCreated,
+			new ChatMessageCreatedEvent(chatId, payload.ClientMessageId, readModel));
+
+		return Results.Created($"chats/{chatId}/messages/{message.Id}", readModel);
+
+		Task<ChatMessageReadModel?> FindByClientMessageId()
+			=> dbContext.ChatMessages
+				.AsNoTracking()
+				.ByClientMessageId(chatId, currentUser.Id, payload.ClientMessageId)
+				.Select(ChatMessageReadModel.GetMappingExpression(avatarUrls))
+				.FirstOrDefaultAsync(cancellationToken);
+	}
+}
