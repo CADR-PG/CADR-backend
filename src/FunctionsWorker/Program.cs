@@ -32,10 +32,10 @@ if (builder.Environment.IsProduction())
 }
 
 var applicationContext = new ApplicationContext([
-	UsersModule.Register(builder),
-	ProjectsModule.Register(builder),
-	ShopModule.Register(builder),
-	CommunityModule.Register(builder)
+	new UsersModule(builder),
+	new ProjectsModule(builder),
+	new ShopModule(builder),
+	new CommunityModule(builder)
 ]);
 
 builder.RegisterFunctionsModules(applicationContext);

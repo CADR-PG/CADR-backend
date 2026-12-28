@@ -20,22 +20,25 @@ namespace Payments.Stripe;
 
 public class PaymentsStripeModule : IModule
 {
+	private static readonly BrokerSubscription UserRegistrations = new(UserRegistered.TopicName, Name);
+
 	public static string Name => "Payments-Stripe";
 
-	public static PaymentsStripeModule Register(IHostApplicationBuilder builder)
+	public PaymentsStripeModule(IHostApplicationBuilder builder)
 	{
-		builder.AddModuleDatabase<PaymentsStripeDbContext>(Name);
-		return new PaymentsStripeModule();
+		builder.AddModuleDbContext<PaymentsStripeDbContext>(Name);
 	}
 
-	public void ConfigureApiMessaging(WolverineOptions options)
+	public void RegisterApi(IHostApplicationBuilder builder)
 	{
-		RoutePaymentsCommands(options);
-		options.PublishMessage<PaymentStatusChanged>().ToAzureServiceBusTopic(PaymentStatusChanged.TopicName);
-		options.DeclareBrokerSubscription(UserRegistered.TopicName, Name);
+		AddStripe(builder);
+		builder.Services.ConfigureWolverine(options =>
+		{
+			RoutePaymentsCommands(options);
+			options.PublishMessage<PaymentStatusChanged>().ToAzureServiceBusTopic(PaymentStatusChanged.TopicName);
+			UserRegistrations.Declare(options);
+		});
 	}
-
-	public void RegisterApi(IHostApplicationBuilder builder) => AddStripe(builder);
 
 	public void RegisterMessageBroker(IHostApplicationBuilder builder)
 	{
@@ -47,8 +50,7 @@ public class PaymentsStripeModule : IModule
 
 			RoutePaymentsCommands(options);
 			options.ListenToAzureServiceBusQueue(PaymentsQueues.Commands);
-			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant())
-				.FromTopic(UserRegistered.TopicName)
+			UserRegistrations.Listen(options)
 				.AddStickyHandler(typeof(Handlers.UserRegisteredHandler));
 		});
 	}

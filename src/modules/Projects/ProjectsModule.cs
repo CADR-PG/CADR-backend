@@ -1,8 +1,6 @@
 using Azure.Storage.Blobs;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Azure;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Projects.Database;
@@ -19,10 +17,9 @@ public class ProjectsModule : IModule
 {
 	public static string Name => "Projects";
 
-	public static ProjectsModule Register(IHostApplicationBuilder builder)
+	public ProjectsModule(IHostApplicationBuilder builder)
 	{
-		builder.AddModuleDatabase<ProjectsDbContext>(Name);
-		return new ProjectsModule();
+		builder.AddModuleDbContext<ProjectsDbContext>(Name);
 	}
 
 	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
@@ -30,20 +27,7 @@ public class ProjectsModule : IModule
 			.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
 
 	public void RegisterApi(IHostApplicationBuilder builder)
-	{
-		var services = builder.Services;
-		var configuration = builder.Configuration;
-
-		services.AddValidatorsFromAssemblyContaining<ProjectsModule>(includeInternalTypes: true);
-		services.AddAzureClients(builder =>
-		{
-			var projectSettings = configuration.GetSection("Azure");
-			var connectionString = projectSettings["StorageAccountConnectionString"];
-
-			builder.AddBlobServiceClient(connectionString)
-				.WithVersion(BlobClientOptions.ServiceVersion.V2025_07_05);
-		});
-	}
+		=> builder.Services.AddValidatorsFromAssemblyContaining<ProjectsModule>(includeInternalTypes: true);
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();

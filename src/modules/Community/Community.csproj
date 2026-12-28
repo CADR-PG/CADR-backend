@@ -8,7 +8,6 @@
     <ItemGroup>
       <PackageReference Include="Azure.Storage.Blobs" />
       <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Timer" />
-      <PackageReference Include="Microsoft.Extensions.Azure" />
       <PackageReference Include="SkiaSharp" />
       <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     </ItemGroup>

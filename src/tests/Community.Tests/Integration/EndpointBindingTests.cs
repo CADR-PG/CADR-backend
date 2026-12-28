@@ -11,12 +11,17 @@ namespace Community.Tests.Integration;
 
 public sealed class EndpointBindingTests(PostgresFixture postgres) : IntegrationTest(postgres)
 {
+	private readonly string _connectionString = postgres.ConnectionString;
+
 	[Fact]
 	public async Task MappedEndpointBindsCurrentUserAndScopedServices()
 	{
 		var userId = await Host.CreateUser("alice");
-		await using var app = WebApplication.Create();
-		new CommunityModule().MapEndpoints(app);
+		var builder = WebApplication.CreateBuilder();
+		builder.Configuration["PostgreSql:ConnectionString"] = _connectionString;
+		var module = new CommunityModule(builder);
+		await using var app = builder.Build();
+		module.MapEndpoints(app);
 
 		var endpoint = ((IEndpointRouteBuilder)app).DataSources
 			.SelectMany(source => source.Endpoints)

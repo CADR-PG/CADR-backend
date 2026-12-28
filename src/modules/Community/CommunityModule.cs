@@ -1,11 +1,9 @@
-using Azure.Storage.Blobs;
 using Community.Avatars;
 using Community.Database;
 using Community.Realtime;
 using Community.Services;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -25,19 +23,17 @@ namespace Community;
 
 public class CommunityModule : IModule
 {
+	private static readonly BrokerSubscription UserRegistrations = new(UserRegistered.TopicName, Name);
+
 	public static string Name => "Community";
 
-	public static CommunityModule Register(IHostApplicationBuilder builder)
+	public CommunityModule(IHostApplicationBuilder builder)
 	{
-		builder.AddModuleDatabase<CommunityDbContext>(Name);
-		return new CommunityModule();
+		builder.AddModuleDbContext<CommunityDbContext>(Name);
 	}
 
 	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
 		=> services.GetRequiredService<AvatarStorage>().CreateContainerIfNotExists(cancellationToken);
-
-	public void ConfigureApiMessaging(WolverineOptions options)
-		=> options.DeclareBrokerSubscription(UserRegistered.TopicName, Name);
 
 	public void RegisterApi(IHostApplicationBuilder builder)
 	{
@@ -47,7 +43,9 @@ public class CommunityModule : IModule
 		services.AddTimeProvider();
 		services.AddSnowflakeIdProvider(configuration);
 		services.AddScoped<FriendshipsService>();
-		AddAvatars(builder);
+		services.AddSingleton<AvatarStorage>();
+		services.AddSingleton<AvatarUrls>();
+		services.ConfigureWolverine(UserRegistrations.Declare);
 		AddRealtime(builder);
 
 		services.AddValidatorsFromAssemblyContaining<CommunityModule>(includeInternalTypes: true);
@@ -58,7 +56,7 @@ public class CommunityModule : IModule
 		builder.Services.ConfigureWolverine(options =>
 		{
 			ConfigureMessageHandlers(options);
-			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant()).FromTopic(UserRegistered.TopicName);
+			UserRegistrations.Listen(options);
 		});
 	}
 
@@ -72,18 +70,6 @@ public class CommunityModule : IModule
 		// DbContextOptions are registered by an opaque factory, so generated handler code has to resolve the DbContext
 		// from the scoped container. Wolverine allows it automatically only for DbContexts registered before UseWolverine().
 		options.CodeGeneration.AlwaysUseServiceLocationFor<CommunityDbContext>();
-	}
-
-	/// <summary>Avatars are stored in Azure Blob Storage (<c>Azure:StorageAccountConnectionString</c>) - API only.</summary>
-	private static void AddAvatars(IHostApplicationBuilder builder)
-	{
-		var services = builder.Services;
-
-		services.AddAzureClients(clients => clients
-			.AddBlobServiceClient(builder.Configuration.GetSection("Azure")["StorageAccountConnectionString"])
-			.WithVersion(BlobClientOptions.ServiceVersion.V2025_07_05));
-		services.AddSingleton<AvatarStorage>();
-		services.AddSingleton<AvatarUrls>();
 	}
 
 	/// <summary>Server-Sent Events (<c>GET /community/events</c>) - API only.</summary>

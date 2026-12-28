@@ -22,11 +22,11 @@ if (builder.Environment.IsProduction())
 
 builder.AddMessaging("message-broker", handlesMessages: true);
 var applicationContext = new ApplicationContext([
-	UsersModule.Register(builder),
-	ProjectsModule.Register(builder),
-	ShopModule.Register(builder),
-	CommunityModule.Register(builder),
-	PaymentsStripeModule.Register(builder)
+	new UsersModule(builder),
+	new ProjectsModule(builder),
+	new ShopModule(builder),
+	new CommunityModule(builder),
+	new PaymentsStripeModule(builder)
 ]);
 
 builder.RegisterMessageBrokerModules(applicationContext);

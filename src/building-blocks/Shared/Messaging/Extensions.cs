@@ -63,14 +63,6 @@ public static class Extensions
 		});
 	}
 
-	/// <summary>Provision a broker subscription before the API can publish, without making the API a consumer.</summary>
-	public static void DeclareBrokerSubscription(this WolverineOptions options, string topic, string moduleName, bool requiresSession = false)
-	{
-		var transport = options.Transports.GetOrCreate<AzureServiceBusTransport>();
-		var subscription = transport.Topics[topic].FindOrCreateSubscription(moduleName.ToLowerInvariant());
-		subscription.Options.RequiresSession = requiresSession;
-	}
-
 	/// <summary>
 	/// Policies applied to every message handler of a host that handles messages.
 	/// </summary>

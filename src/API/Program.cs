@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Payments.Stripe;
 using Projects;
 using Shared;
+using Shared.Extensions;
 using Shared.Messaging;
 using Shared.Modules;
 using Shop;
@@ -23,13 +24,14 @@ if (builder.Environment.IsProduction())
 	builder.Services.AddOpenTelemetry().UseAzureMonitor();
 }
 
+builder.AddBlobStorage();
 builder.AddMessaging("api", handlesMessages: false);
 var applicationContext = new ApplicationContext([
-	UsersModule.Register(builder),
-	CommunityModule.Register(builder),
-	PaymentsStripeModule.Register(builder),
-	ProjectsModule.Register(builder),
-	ShopModule.Register(builder)
+	new UsersModule(builder),
+	new CommunityModule(builder),
+	new PaymentsStripeModule(builder),
+	new ProjectsModule(builder),
+	new ShopModule(builder)
 ]);
 
 builder.RegisterApiModules(applicationContext);
@@ -60,7 +62,7 @@ var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-	await scope.ServiceProvider.InitializeInfrastructureAsync(applicationContext, app.Lifetime.ApplicationStopping);
+	await scope.ServiceProvider.InitializeInfrastructure(applicationContext, app.Lifetime.ApplicationStopping);
 }
 
 app.UseForwardedHeaders();

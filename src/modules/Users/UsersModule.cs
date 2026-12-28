@@ -31,15 +31,11 @@ public class UsersModule : IModule
 {
 	public static string Name => "Users";
 
-	public static UsersModule Register(IHostApplicationBuilder builder)
+	public UsersModule(IHostApplicationBuilder builder)
 	{
-		builder.AddModuleDatabase<UsersDbContext>(Name);
+		builder.AddModuleDbContext<UsersDbContext>(Name);
 		builder.Services.AddScoped<IUsersProvider, UsersProvider>();
-		return new UsersModule();
 	}
-
-	public void ConfigureApiMessaging(WolverineOptions options)
-		=> options.PublishMessage<UserRegistered>().ToAzureServiceBusTopic(UserRegistered.TopicName);
 
 	public void RegisterApi(IHostApplicationBuilder builder)
 	{
@@ -95,6 +91,8 @@ public class UsersModule : IModule
 			};
 		});
 		services.AddAuthorization();
+		services.ConfigureWolverine(options =>
+			options.PublishMessage<UserRegistered>().ToAzureServiceBusTopic(UserRegistered.TopicName));
 	}
 
 	public void RegisterMessageBroker(IHostApplicationBuilder builder)

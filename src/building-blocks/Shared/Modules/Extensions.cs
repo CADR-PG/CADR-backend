@@ -5,13 +5,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Shared.Settings;
-using Wolverine;
 
 namespace Shared.Modules;
 
 public static class Extensions
 {
-	public static void AddModuleDatabase<TContext>(this IHostApplicationBuilder builder, string schema)
+	public static void AddModuleDbContext<TContext>(this IHostApplicationBuilder builder, string schema)
 		where TContext : DbContext
 	{
 		var settings = builder.Configuration.GetSettings<PostgreSqlSettings>();
@@ -23,7 +22,7 @@ public static class Extensions
 	}
 
 	/// <summary>Run in a service scope. Migrate in registration order before creating module resources.</summary>
-	public static async Task InitializeInfrastructureAsync(this IServiceProvider services, ApplicationContext applicationContext,
+	public static async Task InitializeInfrastructure(this IServiceProvider services, ApplicationContext applicationContext,
 		CancellationToken cancellationToken)
 	{
 		var logger = services.GetRequiredService<ILogger<ApplicationContext>>();
@@ -41,10 +40,7 @@ public static class Extensions
 	public static void RegisterApiModules(this IHostApplicationBuilder builder, ApplicationContext applicationContext)
 	{
 		foreach (var module in applicationContext.Modules)
-		{
 			module.RegisterApi(builder);
-			builder.Services.ConfigureWolverine(module.ConfigureApiMessaging);
-		}
 	}
 
 	public static void RegisterMessageBrokerModules(this IHostApplicationBuilder builder, ApplicationContext applicationContext)

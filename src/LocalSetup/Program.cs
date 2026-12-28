@@ -6,6 +6,7 @@ using LocalSetup.Seeders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
+using Shared.Extensions;
 using Shared.Modules;
 using Shared.Services;
 using Shared.Settings;
@@ -29,34 +30,32 @@ if (database.Host is not ("localhost" or "127.0.0.1" or "cadr.postgres") || data
 	throw new InvalidOperationException("LocalSetup only accepts the local cadr database.");
 }
 
-var storage = new BlobServiceClient(
-	builder.Configuration["Azure:StorageAccountConnectionString"],
-	new BlobClientOptions(BlobClientOptions.ServiceVersion.V2025_07_05));
+builder.AddBlobStorage();
+var applicationContext = ModuleRegistration.CreateContext(builder);
+RegisterServices(builder);
+
+using var host = builder.Build();
+var storage = host.Services.GetRequiredService<BlobServiceClient>();
 if (storage.Uri.Host is not ("localhost" or "127.0.0.1" or "cadr.azurite") || storage.AccountName != "devstoreaccount1")
 {
 	throw new InvalidOperationException("LocalSetup only accepts the local Azurite emulator.");
 }
 
-var applicationContext = ModuleRegistration.CreateContext(builder);
-RegisterServices(builder, storage);
-
-using var host = builder.Build();
 await host.StartAsync();
 
 var cancellationToken = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
 await using var scope = host.Services.CreateAsyncScope();
 var services = scope.ServiceProvider;
-await services.InitializeInfrastructureAsync(applicationContext, cancellationToken);
+await services.InitializeInfrastructure(applicationContext, cancellationToken);
 await BlobStorageSeeder.ConfigureCorsAsync(storage, cancellationToken);
 await services.GetRequiredService<LocalSetupRunner>().RunAsync(cancellationToken);
 
 Console.WriteLine($"Local setup complete ({builder.Environment.EnvironmentName}).");
 await host.StopAsync();
 
-static void RegisterServices(HostApplicationBuilder builder, BlobServiceClient storage)
+static void RegisterServices(HostApplicationBuilder builder)
 {
 	var services = builder.Services;
-	services.AddSingleton(storage);
 	services.AddSingleton<AvatarStorage>();
 	services.AddSnowflakeIdProvider(builder.Configuration);
 	services.AddScoped<UserProfilesSynchronizer>();

@@ -11,6 +11,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <None Include="../../API/appsettings.Docker.json" Link="api-settings.json" CopyToOutputDirectory="PreserveNewest" />
       <ProjectReference Include="..\..\LocalSetup\LocalSetup.csproj" />
     </ItemGroup>
 

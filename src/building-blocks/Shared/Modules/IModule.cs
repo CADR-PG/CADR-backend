@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
-using Wolverine;
 
 namespace Shared.Modules;
 
@@ -11,9 +10,6 @@ public interface IModule
 	/// <summary>Creates missing module resources after migrations, in the API and LocalSetup only.</summary>
 	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
 		=> Task.CompletedTask;
-
-	/// <summary>Declares API publishing routes and Service Bus resources for Wolverine auto-provisioning.</summary>
-	public void ConfigureApiMessaging(WolverineOptions options) { }
 
 	/// <summary>Registers services specific to the API host.</summary>
 	public void RegisterApi(IHostApplicationBuilder builder) { }
