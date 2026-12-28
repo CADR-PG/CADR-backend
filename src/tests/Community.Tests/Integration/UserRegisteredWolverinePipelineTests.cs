@@ -10,6 +10,7 @@ using Users.Contracts;
 using Users.Contracts.Events;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Persistence.Durability;
 using Wolverine.Postgresql;
 using Wolverine.Util;
 
@@ -57,6 +58,25 @@ public sealed class UserRegisteredWolverinePipelineTests(PostgresFixture postgre
 	[Fact]
 	public void UserRegisteredHasStableMessageTypeName()
 		=> Assert.Equal("users.user-registered", typeof(UserRegistered).ToMessageTypeName());
+
+	[Fact]
+	public async Task InboxDeduplicatesUserRegisteredPerSubscription()
+	{
+		var inbox = _host.Services.GetRequiredService<IMessageStore>().Inbox;
+		var id = Guid.NewGuid();
+		Envelope Delivery(string subscription) => new()
+		{
+			Id = id,
+			Destination = new Uri($"asb://topic/{UserRegistered.TopicName}/{subscription}"),
+			MessageType = typeof(UserRegistered).ToMessageTypeName(),
+			Data = "{}"u8.ToArray()
+		};
+
+		await inbox.StoreIncomingAsync(Delivery("community"));
+		Assert.True(await inbox.ExistsAsync(Delivery("community"), CancellationToken.None));
+		Assert.False(await inbox.ExistsAsync(Delivery("shop"), CancellationToken.None));
+		await inbox.StoreIncomingAsync(Delivery("shop"));
+	}
 
 	[Fact]
 	public async Task HandlerChangesAreSavedByTransactionalMiddleware()

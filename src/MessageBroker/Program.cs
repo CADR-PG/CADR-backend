@@ -11,14 +11,6 @@ using Users;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-var applicationContext = new ApplicationContext([
-	new UsersModule(),
-	new ProjectsModule(),
-	new ShopModule(),
-	new CommunityModule(),
-	new PaymentsStripeModule()
-]);
-
 if (builder.Environment.IsProduction())
 {
 	builder.Configuration.AddAzureKeyVault(
@@ -29,6 +21,14 @@ if (builder.Environment.IsProduction())
 }
 
 builder.AddMessaging("message-broker", handlesMessages: true);
+var applicationContext = new ApplicationContext([
+	UsersModule.Register(builder),
+	ProjectsModule.Register(builder),
+	ShopModule.Register(builder),
+	CommunityModule.Register(builder),
+	PaymentsStripeModule.Register(builder)
+]);
+
 builder.RegisterMessageBrokerModules(applicationContext);
 
 using var host = builder.Build();

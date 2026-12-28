@@ -5,13 +5,12 @@ using Community.Realtime;
 using Community.Services;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shared.Endpoints;
+using Shared.Messaging;
 using Shared.Modules;
 using Shared.Services;
 using Shared.Settings;
@@ -21,18 +20,29 @@ using Wolverine;
 using Wolverine.AzureServiceBus;
 
 [assembly: InternalsVisibleTo("Community.Tests")]
+[assembly: InternalsVisibleTo("LocalSetup")]
 namespace Community;
 
 public class CommunityModule : IModule
 {
 	public static string Name => "Community";
 
-	public void Register(IHostApplicationBuilder builder)
+	public static CommunityModule Register(IHostApplicationBuilder builder)
+	{
+		builder.AddModuleDatabase<CommunityDbContext>(Name);
+		return new CommunityModule();
+	}
+
+	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
+		=> services.GetRequiredService<AvatarStorage>().CreateContainerIfNotExists(cancellationToken);
+
+	public void ConfigureApiMessaging(WolverineOptions options)
+		=> options.DeclareBrokerSubscription(UserRegistered.TopicName, Name);
+
+	public void RegisterApi(IHostApplicationBuilder builder)
 	{
 		var services = builder.Services;
 		var configuration = builder.Configuration;
-
-		AddDatabase(builder);
 
 		services.AddTimeProvider();
 		services.AddSnowflakeIdProvider(configuration);
@@ -45,16 +55,12 @@ public class CommunityModule : IModule
 
 	public void RegisterMessageBroker(IHostApplicationBuilder builder)
 	{
-		AddDatabase(builder);
-
 		builder.Services.ConfigureWolverine(options =>
 		{
 			ConfigureMessageHandlers(options);
 			options.ListenToAzureServiceBusSubscription(Name.ToLowerInvariant()).FromTopic(UserRegistered.TopicName);
 		});
 	}
-
-	public void RegisterFunctions(IHostApplicationBuilder builder) => AddDatabase(builder);
 
 	internal static void ConfigureMessageHandlers(WolverineOptions options)
 	{
@@ -124,24 +130,6 @@ public class CommunityModule : IModule
 			.Sequential();
 	}
 
-	private static void AddDatabase(IHostApplicationBuilder builder)
-	{
-		var postgreSqlSettings = builder.Configuration.GetSettings<PostgreSqlSettings>();
-		builder.Services.AddDbContext<CommunityDbContext>(options => options.UseNpgsql(postgreSqlSettings.ConnectionString,
-			x => x.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Name)));
-	}
-
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
-
-	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
-	{
-		await services.GetRequiredService<AvatarStorage>().CreateContainerIfNotExists(cancellationToken);
-
-		var dbContext = services.GetRequiredService<CommunityDbContext>();
-
-		if (!dbContext.Database.GetMigrations().Any()) return;
-
-		await dbContext.Database.MigrateAsync(cancellationToken);
-	}
 }

@@ -1,17 +1,14 @@
-using Azure.Identity;
 using Azure.Storage.Blobs;
 using FluentValidation;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Payments.Stripe.Contracts.Events;
 using Shared.Endpoints;
+using Shared.Messaging;
 using Shared.Modules;
-using Shared.Settings;
 using Shop.Database;
 using Shop.Entities.Catalog;
 using Shop.Services;
@@ -20,18 +17,35 @@ using Users.Contracts.Events;
 using Wolverine;
 using Wolverine.AzureServiceBus;
 
+[assembly: InternalsVisibleTo("LocalSetup")]
+
 namespace Shop;
 
 public class ShopModule : IModule
 {
 	public static string Name => "Shop";
 
-	public void Register(IHostApplicationBuilder builder)
+	public static ShopModule Register(IHostApplicationBuilder builder)
+	{
+		builder.AddModuleDatabase<ShopDbContext>(Name);
+		return new ShopModule();
+	}
+
+	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
+		=> services.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(GameVersion.BlobContainerName)
+			.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+
+	public void ConfigureApiMessaging(WolverineOptions options)
+	{
+		options.DeclareBrokerSubscription(UserRegistered.TopicName, Name);
+		options.DeclareBrokerSubscription(PaymentStatusChanged.TopicName, Name, requiresSession: true);
+	}
+
+	public void RegisterApi(IHostApplicationBuilder builder)
 	{
 		var services = builder.Services;
 		var configuration = builder.Configuration;
 
-		AddDatabase(builder);
 		services.AddScoped<GameSnapshotService>();
 		services.AddScoped<LibraryService>();
 		services.AddScoped<ShopUserService>();
@@ -52,7 +66,6 @@ public class ShopModule : IModule
 	{
 		var services = builder.Services;
 
-		AddDatabase(builder);
 		services.AddScoped<LibraryService>();
 		services.AddScoped<ShopUserService>();
 		services.AddScoped<WalletService>();
@@ -72,8 +85,6 @@ public class ShopModule : IModule
 		});
 	}
 
-	public void RegisterFunctions(IHostApplicationBuilder builder) => AddDatabase(builder);
-
 	internal static void ConfigureMessageHandlers(WolverineOptions options)
 	{
 		options.Discovery.IncludeAssembly(typeof(ShopModule).Assembly);
@@ -81,27 +92,6 @@ public class ShopModule : IModule
 		options.CodeGeneration.AlwaysUseServiceLocationFor<ShopDbContext>();
 	}
 
-	private static void AddDatabase(IHostApplicationBuilder builder)
-	{
-		var postgreSqlSettings = builder.Configuration.GetSettings<PostgreSqlSettings>();
-		builder.Services.AddDbContext<ShopDbContext>(options => options.UseNpgsql(postgreSqlSettings.ConnectionString,
-			x => x.MigrationsHistoryTable("__EFMigrationsHistory", Name)));
-	}
-
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
-
-	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
-	{
-		var dbContext = services.GetRequiredService<ShopDbContext>();
-		await dbContext.Database.MigrateAsync(cancellationToken);
-
-		var blobServiceClient = services.GetRequiredService<BlobServiceClient>();
-		var containerClient = blobServiceClient.GetBlobContainerClient(GameVersion.BlobContainerName);
-
-		bool exists = await containerClient.ExistsAsync(cancellationToken);
-
-		if (!exists)
-			await containerClient.CreateAsync(cancellationToken: cancellationToken);
-	}
 }

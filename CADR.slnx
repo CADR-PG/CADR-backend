@@ -7,6 +7,7 @@
   <Folder Name="/src/">
     <Project Path="src/API/API.csproj" />
     <Project Path="src/FunctionsWorker/FunctionsWorker.csproj" />
+    <Project Path="src/LocalSetup/LocalSetup.csproj" />
     <Project Path="src/MessageBroker/MessageBroker.csproj" />
   </Folder>
   <Folder Name="/src/building-blocks/">
@@ -22,6 +23,7 @@
   </Folder>
   <Folder Name="/src/tests/">
     <Project Path="src/tests/Community.Tests/Community.Tests.csproj" />
+    <Project Path="src/tests/LocalSetup.Tests/LocalSetup.Tests.csproj" />
     <Project Path="src/tests/Projects.Tests/Projects.Tests.csproj" />
     <Project Path="src/tests/Shared.Generators.Tests/Shared.Generators.Tests.csproj" />
     <Project Path="src/tests/Users.Tests/Users.Tests.csproj" />

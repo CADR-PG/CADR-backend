@@ -1,9 +1,6 @@
-using Azure.Identity;
 using Azure.Storage.Blobs;
 using FluentValidation;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,23 +9,31 @@ using Projects.Database;
 using Projects.Entities;
 using Shared.Endpoints;
 using Shared.Modules;
-using Shared.Settings;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Projects.Tests")]
+[assembly: InternalsVisibleTo("LocalSetup")]
 namespace Projects;
 
 public class ProjectsModule : IModule
 {
 	public static string Name => "Projects";
 
-	public void Register(IHostApplicationBuilder builder)
+	public static ProjectsModule Register(IHostApplicationBuilder builder)
+	{
+		builder.AddModuleDatabase<ProjectsDbContext>(Name);
+		return new ProjectsModule();
+	}
+
+	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
+		=> services.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(AssetsFile.BlobContainerName)
+			.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+
+	public void RegisterApi(IHostApplicationBuilder builder)
 	{
 		var services = builder.Services;
 		var configuration = builder.Configuration;
 
-		var postgreSqlSettings = configuration.GetSettings<PostgreSqlSettings>();
-		services.AddDbContext<ProjectsDbContext>(options => options.UseNpgsql(postgreSqlSettings.ConnectionString, x => x.MigrationsHistoryTable("__EFMigrationsHistory", Name)));
 		services.AddValidatorsFromAssemblyContaining<ProjectsModule>(includeInternalTypes: true);
 		services.AddAzureClients(builder =>
 		{
@@ -42,18 +47,4 @@ public class ProjectsModule : IModule
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
-
-	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
-	{
-		var dbContext = services.GetRequiredService<ProjectsDbContext>();
-		await dbContext.Database.MigrateAsync(cancellationToken);
-
-		var blobServiceClient = services.GetRequiredService<BlobServiceClient>();
-		var containerClient = blobServiceClient.GetBlobContainerClient(AssetsFile.BlobContainerName);
-
-		bool exists = await containerClient.ExistsAsync(cancellationToken);
-
-		if (!exists)
-			await containerClient.CreateAsync(cancellationToken: cancellationToken);
-	}
 }

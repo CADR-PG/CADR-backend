@@ -1,15 +1,22 @@
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Wolverine;
 
 namespace Shared.Modules;
 
 public interface IModule
 {
 	public static abstract string Name { get; }
-	/// <summary>Registers module services and endpoints in the API host.</summary>
-	public void Register(IHostApplicationBuilder builder);
+
+	/// <summary>Creates missing module resources after migrations, in the API and LocalSetup only.</summary>
+	public Task InitializeInfrastructureAsync(IServiceProvider services, CancellationToken cancellationToken)
+		=> Task.CompletedTask;
+
+	/// <summary>Declares API publishing routes and Service Bus resources for Wolverine auto-provisioning.</summary>
+	public void ConfigureApiMessaging(WolverineOptions options) { }
+
+	/// <summary>Registers services specific to the API host.</summary>
+	public void RegisterApi(IHostApplicationBuilder builder) { }
 
 	/// <summary>Registers module message handlers and their dependencies in the message broker host.</summary>
 	public void RegisterMessageBroker(IHostApplicationBuilder builder) { }
@@ -20,6 +27,5 @@ public interface IModule
 	/// </summary>
 	public void RegisterFunctions(IHostApplicationBuilder builder) { }
 
-	public void MapEndpoints(IEndpointRouteBuilder endpoints);
-	public ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+	public void MapEndpoints(IEndpointRouteBuilder endpoints) { }
 }

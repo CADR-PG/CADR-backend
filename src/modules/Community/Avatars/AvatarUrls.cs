@@ -1,5 +1,6 @@
 using Azure.Storage.Blobs;
 using Community.Entities.UserProfiles;
+using Shared.Extensions;
 using Shared.ValueObjects;
 using System.Globalization;
 
@@ -13,7 +14,7 @@ namespace Community.Avatars;
 internal sealed class AvatarUrls(BlobServiceClient blobServiceClient)
 {
 	/// <summary>URL of the avatars container (ending with <c>/</c>).</summary>
-	public Uri Container { get; } = new($"{blobServiceClient.GetBlobContainerClient(AvatarStorage.ContainerName).Uri.AbsoluteUri.TrimEnd('/')}/");
+	public Uri Container { get; } = new($"{blobServiceClient.GetBlobContainerClient(AvatarStorage.ContainerName).Uri.ForBrowser().AbsoluteUri.TrimEnd('/')}/");
 
 	public Uri? Get(UserProfile profile) => Get(Container, profile.UserId, profile.HasAvatar, profile.AvatarChangedAt);
 

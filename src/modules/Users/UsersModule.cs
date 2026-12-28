@@ -4,7 +4,6 @@ using Google.Apis.Auth.OAuth2.Flows;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -13,40 +12,47 @@ using Shared.Modules;
 using Shared.Services;
 using Shared.Settings;
 using System.Runtime.CompilerServices;
-using Users.Contracts;
-using Users.Contracts.Events;
 using Users.Clients.Github;
 using Users.Clients.IpApi;
+using Users.Contracts;
+using Users.Contracts.Events;
 using Users.Database;
-using Users.Database.Seeding;
 using Users.Services;
 using Users.Settings;
 using Wolverine;
 using Wolverine.AzureServiceBus;
 
 [assembly: InternalsVisibleTo("Users.Tests")]
-
+[assembly: InternalsVisibleTo("LocalSetup")]
+[assembly: InternalsVisibleTo("LocalSetup.Tests")]
 namespace Users;
 
 public class UsersModule : IModule
 {
 	public static string Name => "Users";
 
-	public void Register(IHostApplicationBuilder builder)
+	public static UsersModule Register(IHostApplicationBuilder builder)
+	{
+		builder.AddModuleDatabase<UsersDbContext>(Name);
+		builder.Services.AddScoped<IUsersProvider, UsersProvider>();
+		return new UsersModule();
+	}
+
+	public void ConfigureApiMessaging(WolverineOptions options)
+		=> options.PublishMessage<UserRegistered>().ToAzureServiceBusTopic(UserRegistered.TopicName);
+
+	public void RegisterApi(IHostApplicationBuilder builder)
 	{
 		var services = builder.Services;
 		var configuration = builder.Configuration;
 		var isProduction = builder.Environment.IsProduction();
 
-		AddDatabase(builder);
-		AddUsersProvider(builder);
 		services.AddSettingsWithOptions<JwtSettings>(configuration);
 		services.AddMailingService(configuration);
 		services.AddSnowflakeIdProvider(configuration);
 		services.AddSingleton<ITokenProvider, JwtTokenProvider>();
 		services.AddScoped<UserMailingService>();
 		services.AddScoped<UserRegistrationService>();
-		services.ConfigureWolverine(options => options.PublishMessage<UserRegistered>().ToAzureServiceBusTopic(UserRegistered.TopicName));
 
 		services.AddSingleton(new CookieTokenStorage(
 			sameSiteMode: isProduction ? SameSiteMode.Lax : SameSiteMode.None
@@ -93,39 +99,11 @@ public class UsersModule : IModule
 
 	public void RegisterMessageBroker(IHostApplicationBuilder builder)
 	{
-		AddDatabase(builder);
-		AddUsersProvider(builder);
-
 		// Message handlers of other modules inject IUsersProvider. Its implementation is internal, so Wolverine's
 		// generated code cannot construct it and has to resolve it from the scoped container.
 		builder.Services.ConfigureWolverine(options => options.CodeGeneration.AlwaysUseServiceLocationFor<IUsersProvider>());
 	}
 
-	/// <summary>Functions of other modules inject <see cref="IUsersProvider" />.</summary>
-	public void RegisterFunctions(IHostApplicationBuilder builder)
-	{
-		AddDatabase(builder);
-		AddUsersProvider(builder);
-	}
-
-	private static void AddUsersProvider(IHostApplicationBuilder builder)
-		=> builder.Services.AddScoped<IUsersProvider, UsersProvider>();
-
-	private static void AddDatabase(IHostApplicationBuilder builder)
-	{
-		var postgreSqlSettings = builder.Configuration.GetSettings<PostgreSqlSettings>();
-		builder.Services.AddDbContext<UsersDbContext>(options => options.UseNpgsql(postgreSqlSettings.ConnectionString,
-			x => x.MigrationsHistoryTable("__EFMigrationsHistory", Name)));
-	}
-
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
-
-	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
-	{
-		var dbContext = services.GetRequiredService<UsersDbContext>();
-		await dbContext.Database.MigrateAsync(cancellationToken);
-
-		await new UsersDatabaseSeeder(dbContext).SeedAsync(cancellationToken);
-	}
 }

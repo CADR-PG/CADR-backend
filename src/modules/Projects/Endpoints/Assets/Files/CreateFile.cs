@@ -12,6 +12,7 @@ using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
 using Shared.Endpoints.Validation;
+using Shared.Extensions;
 
 namespace Projects.Endpoints.Assets.Files;
 
@@ -66,7 +67,7 @@ internal sealed class CreateFileEndpoint : IPostEndpoint
 		};
 		uploadSas.SetPermissions(Azure.Storage.Sas.BlobSasPermissions.Write);
 
-		var readModel = AssetsFileUploadReadModel.From(file, blobClient.GenerateSasUri(uploadSas));
+		var readModel = AssetsFileUploadReadModel.From(file, blobClient.GenerateSasUri(uploadSas).ForBrowser());
 
 		return Results.Created($"projects/{projectId}/assets/files/{file.Id}", readModel);
 	}

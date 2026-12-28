@@ -13,13 +13,6 @@ using Users;
 
 var builder = FunctionsApplication.CreateBuilder(args);
 
-var applicationContext = new ApplicationContext([
-	new UsersModule(),
-	new ProjectsModule(),
-	new ShopModule(),
-	new CommunityModule()
-]);
-
 // The worker's working directory is not the app directory, so environment-specific settings are loaded explicitly.
 // Environment variables (Function App settings) are re-added afterward to keep their precedence over the file.
 builder.Configuration
@@ -37,6 +30,13 @@ if (builder.Environment.IsProduction())
 
 	builder.Services.AddOpenTelemetry().UseAzureMonitor();
 }
+
+var applicationContext = new ApplicationContext([
+	UsersModule.Register(builder),
+	ProjectsModule.Register(builder),
+	ShopModule.Register(builder),
+	CommunityModule.Register(builder)
+]);
 
 builder.RegisterFunctionsModules(applicationContext);
 

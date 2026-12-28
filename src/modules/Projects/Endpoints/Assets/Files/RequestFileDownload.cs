@@ -10,6 +10,7 @@ using Projects.Entities;
 using Projects.ReadModels;
 using Shared.Endpoints;
 using Shared.Endpoints.Results;
+using Shared.Extensions;
 
 namespace Projects.Endpoints.Assets.Files;
 
@@ -53,7 +54,7 @@ internal sealed class RequestFileDownloadEndpoint : IPostEndpoint
 		};
 		downloadSasBuilder.SetPermissions(BlobSasPermissions.Read);
 
-		var readModel = AssetsFileDownloadReadModel.From(file, blobClient.GenerateSasUri(downloadSasBuilder));
+		var readModel = AssetsFileDownloadReadModel.From(file, blobClient.GenerateSasUri(downloadSasBuilder).ForBrowser());
 
 		return Results.Ok(readModel);
 	}

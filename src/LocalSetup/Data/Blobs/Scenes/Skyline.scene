@@ -1,0 +1,33 @@
+{
+  "camera": [4, 3, 7],
+  "root": "skyline",
+  "entities": {
+    "skyline": {
+      "Name": {"name":"Name", "displayName":"Skyline"},
+      "Transform": {"name":"Transform", "position":[0,0,0], "rotation":[0,0,0], "scale":[1,1,1]},
+      "Children": {"name":"Children", "children":["west", "east", "camera"]}
+    },
+    "west": {
+      "Name": {"name":"Name", "displayName":"West Tower"},
+      "Parent": {"name":"Parent", "entity":"skyline"},
+      "Transform": {"name":"Transform", "position":[-0.7,0,0], "rotation":[0,0,0], "scale":[1,1,1]},
+      "Mesh": {"name":"Mesh", "castShadow":false, "receiveShadow":false},
+      "Geometry": {"name":"Geometry", "element":"box", "data":{"type":"box", "width":1, "height":3, "depth":1}},
+      "Material": {"name":"Material", "element":"basic", "data":{"type":"basic", "color":5282268}}
+    },
+    "east": {
+      "Name": {"name":"Name", "displayName":"East Tower"},
+      "Parent": {"name":"Parent", "entity":"skyline"},
+      "Transform": {"name":"Transform", "position":[0.7,-0.5,0], "rotation":[0,0,0], "scale":[1,1,1]},
+      "Mesh": {"name":"Mesh", "castShadow":false, "receiveShadow":false},
+      "Geometry": {"name":"Geometry", "element":"box", "data":{"type":"box", "width":1, "height":2, "depth":1}},
+      "Material": {"name":"Material", "element":"basic", "data":{"type":"basic", "color":15168132}}
+    },
+    "camera": {
+      "Name": {"name":"Name", "displayName":"Camera"},
+      "Parent": {"name":"Parent", "entity":"skyline"},
+      "Transform": {"name":"Transform", "position":[0,0,6], "rotation":[0,0,0], "scale":[1,1,1]},
+      "Camera": {"name":"Camera", "fov":50, "near":0.1, "far":2000}
+    }
+  }
+}

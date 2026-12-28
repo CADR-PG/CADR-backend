@@ -1,10 +1,10 @@
+using LocalSetup.Seeders;
 using Microsoft.EntityFrameworkCore;
 using Testcontainers.PostgreSql;
 using Users.Database;
-using Users.Database.Seeding;
 using Users.Services;
 
-namespace Users.Tests;
+namespace LocalSetup.Tests;
 
 public sealed class UsersDatabaseSeederTests
 {
@@ -16,13 +16,17 @@ public sealed class UsersDatabaseSeederTests
 		var options = new DbContextOptionsBuilder<UsersDbContext>().UseNpgsql(postgres.GetConnectionString()).Options;
 		await using var dbContext = new UsersDbContext(options);
 		await dbContext.Database.MigrateAsync();
-		var seeder = new UsersDatabaseSeeder(dbContext);
+		var accounts = new UsersLocalData("TestPassword123!",
+		[
+			new(Guid.Parse("00000000-0000-0000-0000-000000000001"), "alice@example.com", true, "Gdańsk", "192.0.2.1", 54.352, 18.6466),
+			new(Guid.Parse("00000000-0000-0000-0000-000000000002"), "bob@example.com", false, "Warszawa", "192.0.2.2", 52.2297, 21.0122)
+		]);
 
-		await seeder.SeedAsync();
+		await UsersDatabaseSeeder.SeedAsync(dbContext, accounts);
 		dbContext.ChangeTracker.Clear();
 		var users = await dbContext.Users.OrderBy(user => user.Email).ToListAsync();
 		Assert.Equal(["alice@example.com", "bob@example.com"], users.Select(user => user.Email));
-		Assert.All(users, user => Assert.True(HashingService.IsValid(UsersDatabaseSeeder.Password, user.HashedPassword)));
+		Assert.All(users, user => Assert.True(HashingService.IsValid(accounts.Password, user.HashedPassword)));
 		Assert.True(users[0].EmailConfirmation.IsConfirmed);
 		Assert.False(users[1].EmailConfirmation.IsConfirmed);
 		Assert.NotNull(users[1].EmailConfirmation.Code);
@@ -34,7 +38,7 @@ public sealed class UsersDatabaseSeederTests
 		await dbContext.SaveChangesAsync();
 		dbContext.ChangeTracker.Clear();
 
-		await seeder.SeedAsync();
+		await UsersDatabaseSeeder.SeedAsync(dbContext, accounts);
 		var reloaded = await dbContext.Users.AsNoTracking().ToDictionaryAsync(user => user.Id);
 		Assert.Equal(2, reloaded.Count);
 		Assert.Equal(alice.Email, reloaded[alice.Id].Email);

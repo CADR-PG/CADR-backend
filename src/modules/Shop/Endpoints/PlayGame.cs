@@ -10,6 +10,7 @@ using Npgsql;
 using Shared.Endpoints;
 using Shared.Endpoints.Requests;
 using Shared.Endpoints.Results;
+using Shared.Extensions;
 using Shop.Database;
 using Shop.Entities.Catalog;
 using Shop.ReadModels;
@@ -65,7 +66,7 @@ internal sealed class PlayGameEndpoint : IPostEndpoint
 		await foreach (var blob in container.GetBlobsAsync(new GetBlobsOptions { Prefix = prefix }, cancellationToken: cancellationToken))
 		{
 			var blobClient = container.GetBlobClient(blob.Name);
-			var url = blobClient.GenerateSasUri(BlobSasPermissions.Read, expiresOn);
+			var url = blobClient.GenerateSasUri(BlobSasPermissions.Read, expiresOn).ForBrowser();
 			var asset = new GameAssetsReadModel { Path = blob.Name[prefix.Length..], Url = url };
 
 			if (mainScenePath is not null && asset.Path == mainScenePath)

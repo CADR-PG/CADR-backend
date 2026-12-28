@@ -1,6 +1,4 @@
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Payments.Stripe.Contracts;
@@ -10,6 +8,7 @@ using Payments.Stripe.Database;
 using Payments.Stripe.Services;
 using Payments.Stripe.Settings;
 using Shared.Endpoints;
+using Shared.Messaging;
 using Shared.Modules;
 using Shared.Settings;
 using Stripe;
@@ -23,23 +22,23 @@ public class PaymentsStripeModule : IModule
 {
 	public static string Name => "Payments-Stripe";
 
-	public void Register(IHostApplicationBuilder builder)
+	public static PaymentsStripeModule Register(IHostApplicationBuilder builder)
 	{
-		var services = builder.Services;
-
-		AddDatabase(builder);
-		AddStripe(builder);
-
-		services.ConfigureWolverine(options =>
-		{
-			RoutePaymentsCommands(options);
-			options.PublishMessage<PaymentStatusChanged>().ToAzureServiceBusTopic(PaymentStatusChanged.TopicName);
-		});
+		builder.AddModuleDatabase<PaymentsStripeDbContext>(Name);
+		return new PaymentsStripeModule();
 	}
+
+	public void ConfigureApiMessaging(WolverineOptions options)
+	{
+		RoutePaymentsCommands(options);
+		options.PublishMessage<PaymentStatusChanged>().ToAzureServiceBusTopic(PaymentStatusChanged.TopicName);
+		options.DeclareBrokerSubscription(UserRegistered.TopicName, Name);
+	}
+
+	public void RegisterApi(IHostApplicationBuilder builder) => AddStripe(builder);
 
 	public void RegisterMessageBroker(IHostApplicationBuilder builder)
 	{
-		AddDatabase(builder);
 		AddStripe(builder);
 
 		builder.Services.ConfigureWolverine(options =>
@@ -68,13 +67,6 @@ public class PaymentsStripeModule : IModule
 		options.CodeGeneration.AlwaysUseServiceLocationFor<IPaymentsProvider>();
 	}
 
-	private static void AddDatabase(IHostApplicationBuilder builder)
-	{
-		var postgreSqlSettings = builder.Configuration.GetSettings<PostgreSqlSettings>();
-		builder.Services.AddDbContext<PaymentsStripeDbContext>(options => options.UseNpgsql(postgreSqlSettings.ConnectionString,
-			x => x.MigrationsHistoryTable("__EFMigrationsHistory", Name)));
-	}
-
 	private static void AddStripe(IHostApplicationBuilder builder)
 	{
 		var services = builder.Services;
@@ -90,10 +82,4 @@ public class PaymentsStripeModule : IModule
 
 	public void MapEndpoints(IEndpointRouteBuilder endpoints)
 		=> endpoints.MapGeneratedEndpoints();
-
-	public async ValueTask InitializeLocalEnvironment(IServiceProvider services, CancellationToken cancellationToken)
-	{
-		var dbContext = services.GetRequiredService<PaymentsStripeDbContext>();
-		await dbContext.Database.MigrateAsync(cancellationToken);
-	}
 }

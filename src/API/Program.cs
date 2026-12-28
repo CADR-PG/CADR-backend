@@ -12,16 +12,7 @@ using Shared.Modules;
 using Shop;
 using Users;
 
-
 var builder = WebApplication.CreateBuilder(args);
-
-var applicationContext = new ApplicationContext([
-	new UsersModule(),
-	new ProjectsModule(),
-	new ShopModule(),
-	new PaymentsStripeModule(),
-	new CommunityModule()
-]);
 
 if (builder.Environment.IsProduction())
 {
@@ -32,9 +23,16 @@ if (builder.Environment.IsProduction())
 	builder.Services.AddOpenTelemetry().UseAzureMonitor();
 }
 
-
 builder.AddMessaging("api", handlesMessages: false);
-builder.RegisterModules(applicationContext);
+var applicationContext = new ApplicationContext([
+	UsersModule.Register(builder),
+	CommunityModule.Register(builder),
+	PaymentsStripeModule.Register(builder),
+	ProjectsModule.Register(builder),
+	ShopModule.Register(builder)
+]);
+
+builder.RegisterApiModules(applicationContext);
 builder.Services.AddDocumentation();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
@@ -60,17 +58,12 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-app.UseForwardedHeaders();
-
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
+await using (var scope = app.Services.CreateAsyncScope())
 {
-	using var scope = app.Services.CreateScope();
-
-	foreach (var module in applicationContext.Modules)
-	{
-		await module.InitializeLocalEnvironment(scope.ServiceProvider, app.Lifetime.ApplicationStopping);
-	}
+	await scope.ServiceProvider.InitializeInfrastructureAsync(applicationContext, app.Lifetime.ApplicationStopping);
 }
+
+app.UseForwardedHeaders();
 
 app.UseExceptionHandler();
 
